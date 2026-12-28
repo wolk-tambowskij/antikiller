@@ -80,8 +80,10 @@ class WirelessPairingTest {
         app.startActivity(
             Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
-        device.wait(Until.hasObject(By.scrollable(true)), 20_000)
-        val list = UiScrollable(UiSelector().scrollable(true)).setMaxSearchSwipes(60)
+        // На экране ещё может быть прокручиваемый список самого AntiKiller.
+        val settings = "com.android.settings"
+        assertTrue(device.wait(Until.hasObject(By.pkg(settings).scrollable(true)), 60_000), "developer options did not open")
+        val list = UiScrollable(UiSelector().packageName(settings).scrollable(true)).setMaxSearchSwipes(60)
         assertTrue(list.scrollTextIntoView("Wireless debugging"), "no Wireless debugging row")
         device.findObject(By.text("Wireless debugging")).click()
         val pair = device.wait(Until.findObject(By.text("Pair device with pairing code")), 20_000)

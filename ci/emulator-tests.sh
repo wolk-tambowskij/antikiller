@@ -26,10 +26,16 @@ adb wait-for-device
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 echo "Android API $api"
 
-# adbd эмулятора слушает канал QEMU, а не TCP, и `adb tcpip` этого не меняет. Поэтому порт 5555
-# внутри эмулятора открывает adb reverse, а ведёт он через порт ADB этого эмулятора к тому же adbd.
-serial=$(adb get-serialno)
-adb reverse tcp:5555 "tcp:$((${serial#emulator-} + 1))"
+# Начиная с Android 13 adbd эмулятора сам слушает TCP 5555 (5555 = 15B3, 0A = порт слушают). В более
+# старых образах он слушает только канал QEMU, и `adb tcpip` этого не меняет. Там порт 5555 внутри
+# эмулятора открывает adb reverse, а ведёт он через порт ADB этого эмулятора к тому же adbd.
+sockets=$(adb shell cat /proc/net/tcp /proc/net/tcp6)
+if grep -qE ':15B3 0+:0000 0A ' <<<"$sockets"; then
+    echo "adbd уже слушает порт 5555"
+else
+    serial=$(adb get-serialno)
+    adb reverse tcp:5555 "tcp:$((${serial#emulator-} + 1))"
+fi
 
 # Окно «System UI isn't responding» на медленном эмуляторе закрывает экран приложения. На Android 8
 # настройка не помогает, там окно закрывает сам тест.
