@@ -31,7 +31,8 @@ echo "Android API $api"
 serial=$(adb get-serialno)
 adb reverse tcp:5555 "tcp:$((${serial#emulator-} + 1))"
 
-# Окно «System UI isn't responding» на медленном эмуляторе закрывает экран приложения.
+# Окно «System UI isn't responding» на медленном эмуляторе закрывает экран приложения. На Android 8
+# настройка не помогает, там окно закрывает сам тест.
 adb shell settings put global hide_error_dialogs 1
 
 adb install -r -t "$apks/app-debug.apk"

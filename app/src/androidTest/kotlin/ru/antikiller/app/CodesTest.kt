@@ -1,5 +1,6 @@
 package ru.antikiller.app
 
+import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -77,8 +78,13 @@ class CodesTest {
             click(R.string.code_to_dialer)
             screen.onNodeWithTag("warning").assertIsDisplayed()
             inDialog(R.string.code_to_dialer).assertIsNotEnabled()
+            closeForeignError()
             device.pressBack()
-            screen.waitUntil(WAIT_MS) { screen.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            screen.waitUntil(WAIT_MS) {
+                // «Назад» могло достаться системному окну вместо предупреждения.
+                if (closeForeignError()) device.pressBack()
+                screen.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+            }
         }
         assertEquals(screen.activity.packageName, device.currentPackageName, "«Назад» отменяет передачу")
 
@@ -95,9 +101,30 @@ class CodesTest {
     }
 
     private fun assertDialer(expected: String) {
-        val digits = device.wait(Until.findObject(By.res(Pattern.compile(".*:id/digits"))), WAIT_MS)
+        val field = By.res(Pattern.compile(".*:id/digits"))
+        val deadline = SystemClock.uptimeMillis() + WAIT_MS
+        var digits = device.findObject(field)
+        while (digits == null && SystemClock.uptimeMillis() < deadline) {
+            closeForeignError()
+            digits = device.wait(Until.findObject(field), POLL_MS)
+        }
         assertEquals(expected, assertNotNull(digits, "звонилка не открылась").text)
         device.pressHome()
+    }
+
+    /**
+     * Закрывает окно «… не отвечает» от перегруженной системы эмулятора. Если не отвечает сам
+     * AntiKiller, окно остаётся, и тест падает.
+     */
+    private fun closeForeignError(): Boolean {
+        val title = device.findObject(By.res("android:id/alertTitle"))?.text ?: return false
+        if (text(R.string.app_name) in title) return false
+        val wait = device.findObject(By.res("android:id/aerr_wait")) ?: return false
+        wait.click()
+        // Пока окно закрывается, нажатия достаются ему.
+        device.wait(Until.gone(By.res("android:id/aerr_wait")), WAIT_MS)
+        device.waitForIdle()
+        return true
     }
 
     private fun inDialog(id: Int) = screen.onNode(hasText(text(id)) and hasAnyAncestor(isDialog()))
@@ -111,5 +138,6 @@ class CodesTest {
     private companion object {
         const val SCAN_MS = 300_000L
         const val WAIT_MS = 30_000L
+        const val POLL_MS = 2_000L
     }
 }
