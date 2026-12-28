@@ -1,0 +1,74 @@
+package ru.antikiller.app.ui
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import ru.antikiller.app.R
+
+private enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int) {
+    CONNECTION(R.string.tab_connection, R.drawable.ic_link),
+    JOURNAL(R.string.tab_journal, R.drawable.ic_journal),
+}
+
+/** Нижняя панель на телефоне, боковая на планшете, раскладном и в альбомной ориентации. */
+@Composable
+fun AntiKillerScreen() {
+    var tab by rememberSaveable { mutableStateOf(Tab.CONNECTION) }
+    BoxWithConstraints {
+        val wide = maxWidth >= 600.dp
+        Scaffold(
+            bottomBar = {
+                if (!wide) NavigationBar {
+                    Tab.entries.forEach {
+                        NavigationBarItem(
+                            selected = tab == it,
+                            onClick = { tab = it },
+                            icon = { Icon(painterResource(it.icon), contentDescription = null) },
+                            label = { Text(stringResource(it.title)) },
+                        )
+                    }
+                }
+            },
+        ) { padding ->
+            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                if (wide) NavigationRail {
+                    Tab.entries.forEach {
+                        NavigationRailItem(
+                            selected = tab == it,
+                            onClick = { tab = it },
+                            icon = { Icon(painterResource(it.icon), contentDescription = null) },
+                            label = { Text(stringResource(it.title)) },
+                        )
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    when (tab) {
+                        Tab.CONNECTION -> ConnectionScreen()
+                        Tab.JOURNAL -> JournalScreen()
+                    }
+                }
+            }
+        }
+    }
+}

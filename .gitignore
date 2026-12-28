@@ -1,0 +1,18 @@
+# Чужие APK с эталонного телефона: публиковать нельзя
+/testdata/
+
+# Ключи подписи
+*.jks
+*.keystore
+*.p12
+/keystore.properties
+
+# Сборка
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/

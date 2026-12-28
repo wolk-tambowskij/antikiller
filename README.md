@@ -1,0 +1,37 @@
+<img src="app/src/main/res/drawable-nodpi/emblem.webp" alt="AntiKiller" width="128">
+
+# AntiKiller
+
+[Русская версия](README.ru.md)
+
+AntiKiller is an Android app for phones whose firmware kills background apps. It works on the phone
+itself, without a computer and without root: the app connects to the phone's own wireless debugging
+and runs commands as the `shell` user.
+
+The app is being built in stages. Only what is marked as ready exists in the code.
+
+| Part | What it does | Status |
+|---|---|---|
+| Connection | Wireless debugging with a one-time code, ADB over TCP, Shizuku, root; command journal | Implemented, awaiting a check on the reference phone |
+| Secret codes | Finds dialer codes such as `*#*#1234#*#*` in system apps, explains them, passes a code to the dialer | Planned, stages 2 and 3 |
+| Killers | Finds and reversibly disables firmware components that kill background apps, resets the hidden process limit | Planned, stage 4 |
+| Exception lists | Edits battery and vendor exception lists, produces a firmware report | Planned, stage 5 |
+
+- Android 8.0 and newer, any manufacturer. Interface in English and Russian.
+- No analytics, no ads, no servers. The app talks only to `127.0.0.1`.
+- Nothing is changed without a tap by the owner. The only exception is restoring the connection, and
+  only if you allowed it while pairing.
+
+## Documentation
+
+- [User guide](docs/user-guide.md): installing, pairing, what to do when something fails
+- [Architecture](docs/architecture.md): modules, connection methods, command queue, pairing key
+- [Building](docs/building.md): local build, GitHub Actions, signing key
+- [Testing](docs/testing.md): what is checked automatically and what needs a phone
+- [Privacy and safety](docs/privacy-and-safety.md): permissions, data, limits the app sets for itself
+
+## Third-party code
+
+The mDNS search and the idea of typing the pairing code in a notification reply come from
+[Shizuku](https://github.com/RikkaApps/Shizuku), Apache License 2.0. See [NOTICE](NOTICE) and
+[licenses](licenses).

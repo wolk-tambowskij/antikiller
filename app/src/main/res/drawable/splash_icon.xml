@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Заставка Android 12+ обрезает значок по кругу в 2/3 холста: отступ держит контур внутри. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/emblem"
+    android:inset="19%" />

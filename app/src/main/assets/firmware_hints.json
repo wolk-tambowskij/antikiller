@@ -1,0 +1,39 @@
+{
+  "hints": [
+    {
+      "brands": ["xiaomi", "redmi", "poco"],
+      "source": "Shizuku",
+      "verified": false,
+      "ru": "Включи «Отладка по USB (настройки безопасности)» в меню «Для разработчиков». Если ввод кода из уведомления не работает, выбери стиль уведомлений Android.",
+      "en": "Turn on “USB debugging (Security settings)” in Developer options. If entering the code from the notification does not work, switch the notification style to Android."
+    },
+    {
+      "brands": ["oppo", "realme", "oneplus"],
+      "source": "Shizuku",
+      "verified": false,
+      "ru": "Отключи «Мониторинг разрешений» в меню «Для разработчиков».",
+      "en": "Disable “Permission monitoring” in Developer options."
+    },
+    {
+      "brands": ["meizu"],
+      "source": "Shizuku",
+      "verified": false,
+      "ru": "Отключи защиту платежей Flyme.",
+      "en": "Turn off Flyme payment protection."
+    },
+    {
+      "brands": ["huawei"],
+      "source": "Shizuku",
+      "verified": false,
+      "ru": "Разреши отладку ADB в режиме «Только зарядка» в меню «Для разработчиков».",
+      "en": "Turn on “Allow ADB debugging in charge only mode” in Developer options."
+    },
+    {
+      "brands": ["samsung"],
+      "source": null,
+      "verified": false,
+      "ru": "На One UI 6.1.1 и новее проверь «Автоблокировку»: она мешает установке APK и командам по USB.",
+      "en": "On One UI 6.1.1 and newer check “Auto Blocker”: it interferes with installing APKs and with commands over USB."
+    }
+  ]
+}

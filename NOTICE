@@ -1,0 +1,11 @@
+AntiKiller includes or depends on third-party software.
+
+Shizuku (https://github.com/RikkaApps/Shizuku), Apache License 2.0
+  Adapted in: adb/src/main/kotlin/ru/antikiller/adb/platform/MdnsPorts.kt
+  Idea reused in: app/src/main/kotlin/ru/antikiller/app/connection/PairingService.kt
+  Library: dev.rikka.shizuku:api, dev.rikka.shizuku:provider
+
+Kadb (https://github.com/flyfishxu/Kadb), Apache License 2.0
+  Library: com.flyfishxu:kadb
+
+The text of the Apache License 2.0 is in licenses/Apache-2.0.txt.
