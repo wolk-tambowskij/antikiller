@@ -1,17 +1,24 @@
 package ru.antikiller.analyzer.vm
 
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ThreeRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import java.util.EnumMap
 
 /** Арифметика и преобразования. Дробные числа для поиска кодов не важны: результат неизвестен. */
 internal object Arithmetic {
 
+    /** Действие и тип из имени команды: `add-int/2addr` → `add`, `int`. */
+    private val operations = Opcode.entries.associateWithTo(EnumMap(Opcode::class.java)) { opcode ->
+        opcode.name.substringBefore('/').split('-').let { parts -> parts[0] to parts.getOrElse(1) { "" } }
+    }
+
     fun compute(instruction: Instruction, get: (Int) -> Value): Value {
         val name = instruction.opcode.name
-        val (operation, type) = name.substringBefore('/').split('-').let { parts -> parts[0] to parts.getOrElse(1) { "" } }
+        val (operation, type) = operations.getValue(instruction.opcode)
         val left: Value
         val right: Value?
         when {

@@ -22,6 +22,7 @@ internal class DexClasses(private val apk: ApkArchive, private val maxLoadedByte
     private val hashes = arrayOfNulls<IntArray>(locations.size)
     private val classes = HashMap<String, DexClass?>()
     private val lineages = HashMap<String, List<String>>()
+    private val staticOwners = HashMap<String, HashMap<String, String?>>()
 
     val isEmpty get() = locations.isEmpty()
     val totalBytes get() = locations.sumOf { it.size }
@@ -113,6 +114,16 @@ internal class DexClasses(private val apk: ApkArchive, private val maxLoadedByte
         }
     }
 
+    /** Класс, в котором объявлено статическое поле: команда может назвать и его наследника. */
+    fun staticOwner(field: MethodBody.Field): String? = staticOwners.getOrPut(field.owner) { HashMap() }.getOrPut(field.key) {
+        var pending = listOf(field.owner)
+        repeat(MAX_INTERFACE_DEPTH) {
+            pending.firstOrNull { type -> find(type)?.let { field.key in it.staticFields } == true }?.let { return@getOrPut it }
+            pending = pending.flatMap { type -> find(type)?.let { listOfNotNull(it.superType) + it.interfaces }.orEmpty() }
+        }
+        null
+    }
+
     fun isSubtype(type: String, ancestor: String): Boolean {
         if (type == ancestor || ancestor == OBJECT) return true
         val definition = find(type) ?: return false
@@ -123,6 +134,7 @@ internal class DexClasses(private val apk: ApkArchive, private val maxLoadedByte
     companion object {
         const val OBJECT = "Ljava/lang/Object;"
         private const val MAX_DEPTH = 24
+        private const val MAX_INTERFACE_DEPTH = 8
         private const val MAX_CLASSES = 20_000
 
         fun signature(reference: MethodReference) =
@@ -137,6 +149,9 @@ internal class DexClass(val definition: DexBackedClassDef, val dexIndex: Int) {
     val methods: Map<String, DexMethod> by lazy {
         definition.methods.associate { method -> DexClasses.signature(method).let { it to DexMethod(this, method, it) } }
     }
+
+    /** Имена и типы статических полей. */
+    val staticFields: Set<String> by lazy { definition.staticFields.mapTo(HashSet()) { "${it.name}:${it.type}" } }
 
     override fun toString() = type
 }

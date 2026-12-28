@@ -93,7 +93,7 @@ If the interpreter cannot follow a receiver to the end, `StaticSearch` adds the 
 classes, and the app appears in the list of apps that could not be fully analysed. An app without
 `classes.dex`, as in firmware for Android 8 and 9 that keeps the program in `oat`, is listed there too.
 
-One app may take at most a minute. When the time is up, the codes found so far are kept, their risk is at
+One app may take at most two minutes. When the time is up, the codes found so far are kept, their risk is at
 least “not verified”, and the app is listed as not fully analysed. Cancelling stops the work at once.
 
 **Risk.** `RiskScan` looks for signs such as `MASTER_CLEAR`, `Settings.Global.put*` or writing to `/sys` in the

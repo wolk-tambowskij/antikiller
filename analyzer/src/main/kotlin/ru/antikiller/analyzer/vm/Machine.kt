@@ -72,6 +72,8 @@ internal class Machine(val program: Program, val world: World, private val codeP
     private val visits = HashMap<String, Int>()
 
     private class Frame(val method: DexMethod, val body: MethodBody) {
+        /** Откуда вызван метод: пока он выполняется, это не меняется. Нужно не каждому, поэтому заполняется по требованию. */
+        var callers: String? = null
         val registers = arrayOfNulls<Value>(body.registerCount)
         var index = 0
         var result: Value = ZERO
@@ -111,7 +113,7 @@ internal class Machine(val program: Program, val world: World, private val codeP
     }
 
     /** Строка из статического поля, например путь к файлу в `/sys`, выбранный по модели телефона. */
-    fun staticText(field: FieldReference): String? = textOf(readStatic(field))
+    fun staticText(field: FieldReference): String? = textOf(readStatic(MethodBody.Field(field)))
 
     // region Вызовы
 
@@ -228,9 +230,12 @@ internal class Machine(val program: Program, val world: World, private val codeP
 
     // region Условия
 
+    /** Место развилки вместе с несколькими вызвавшими его методами. */
     private fun site(detail: String = ""): String {
-        val from = maxOf(0, frames.size - SITE_DEPTH)
-        return (from until frames.size).joinToString(">", postfix = detail) { "${frames[it].method.id}@${frames[it].index}" }
+        val frame = frames.lastOrNull() ?: return detail
+        val callers = frame.callers ?: frames.subList(maxOf(0, frames.lastIndex - SITE_DEPTH), frames.lastIndex)
+            .joinToString("") { "${it.method.id}@${it.index}>" }.also { frame.callers = it }
+        return "$callers${frame.method.id}@${frame.index}$detail"
     }
 
     /** Отмечает, что исход зависел от свойства телефона. */
@@ -366,41 +371,27 @@ internal class Machine(val program: Program, val world: World, private val codeP
         else -> ZERO
     }
 
-    private fun staticOwner(field: FieldReference): String? {
-        var pending = listOf(field.definingClass)
-        repeat(8) {
-            for (type in pending) {
-                val definition = program.dex.find(type) ?: continue
-                if (definition.definition.staticFields.any { it.name == field.name && it.type == field.type }) return type
-            }
-            pending = pending.flatMap { type ->
-                program.dex.find(type)?.let { listOfNotNull(it.superType) + it.interfaces }.orEmpty()
-            }
-        }
-        return null
-    }
-
-    private fun readStatic(field: FieldReference): Value {
-        val owner = staticOwner(field) ?: return library.staticField(field.definingClass, field.name, field.type)
+    private fun readStatic(field: MethodBody.Field): Value {
+        val owner = program.dex.staticOwner(field) ?: return library.staticField(field.owner, field.name, field.type)
         initialize(owner)
-        statics[owner]?.get(key(field))?.let { return it }
+        statics[owner]?.get(field.key)?.let { return it }
         // Контекст приложения записывает система при запуске, до приёмника; здесь этого не было.
         if (isContext(field.type)) return Unknown(field.type)
         return defaultValue(field.type)
     }
 
-    private fun writeStatic(field: FieldReference, value: Value) {
-        val owner = staticOwner(field) ?: return
+    private fun writeStatic(field: MethodBody.Field, value: Value) {
+        val owner = program.dex.staticOwner(field) ?: return
         initialize(owner)
-        statics.getOrPut(owner) { HashMap() }[key(field)] = value
+        statics.getOrPut(owner) { HashMap() }[field.key] = value
     }
 
-    private fun readField(target: Value, field: FieldReference): Value {
-        val key = key(field)
+    private fun readField(target: Value, field: MethodBody.Field): Value {
+        val key = field.key
         return when (target) {
             is Instance -> target.fields[key] ?: when {
                 isContext(field.type) -> Unknown(field.type)
-                program.dex.find(field.definingClass) != null || field.type.length == 1 -> defaultValue(field.type)
+                program.dex.find(field.owner) != null || field.type.length == 1 -> defaultValue(field.type)
                 else -> Unknown(field.type)
             }
             is Unknown -> target.fields.getOrPut(key) { Unknown(field.type, target.dialed) }
@@ -408,10 +399,10 @@ internal class Machine(val program: Program, val world: World, private val codeP
         }
     }
 
-    private fun writeField(target: Value, field: FieldReference, value: Value) {
+    private fun writeField(target: Value, field: MethodBody.Field, value: Value) {
         when (target) {
-            is Instance -> target.fields[key(field)] = value
-            is Unknown -> target.fields[key(field)] = value
+            is Instance -> target.fields[field.key] = value
+            is Unknown -> target.fields[field.key] = value
             else -> Unit
         }
     }
@@ -455,7 +446,7 @@ internal class Machine(val program: Program, val world: World, private val codeP
         fun jump(offset: Int = (instruction as OffsetInstruction).codeOffset) =
             frame.body.indexAt(frame.body.address(frame.index) + offset)
         fun branch(condition: Boolean) = if (condition) jump() else next
-        fun field() = (instruction as ReferenceInstruction).reference as FieldReference
+        fun field() = frame.body.field(frame.index)
         fun type() = ((instruction as ReferenceInstruction).reference as TypeReference).type
 
         return when (val opcode = instruction.opcode) {
@@ -681,12 +672,12 @@ internal class Machine(val program: Program, val world: World, private val codeP
         val PLAIN_CODE = Regex("""\d{1,15}""")
 
         private const val RETURN = -1
-        private const val MAX_STEPS = 400_000
+        private const val MAX_STEPS = 100_000
         private const val STEPS_PER_CHECK = 512
         private const val MAX_DEPTH = 60
         private const val MAX_LOOP = 3
         private const val MAX_ARRAY = 100_000
-        private const val SITE_DEPTH = 5
+        private const val SITE_DEPTH = 4
         private val STRING_TYPES = setOf(STRING, "Ljava/lang/CharSequence;", "Ljava/lang/Comparable;", DexClasses.OBJECT)
         private val CONTEXTS = setOf(
             "Landroid/content/Context;", "Landroid/content/ContextWrapper;", "Landroid/app/Application;", "Landroid/app/Activity;",

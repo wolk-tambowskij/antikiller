@@ -237,7 +237,7 @@ class CodeScanner(
 
         /** Разобранные классы занимают в несколько раз больше места, чем файл, поэтому доля памяти небольшая. */
         val LIMITS = AnalyzerLimits(
-            timeoutMillis = 60_000,
+            timeoutMillis = 120_000,
             maxLoadedDexBytes = (Runtime.getRuntime().maxMemory() / 6).coerceAtMost(64L shl 20),
         )
     }

@@ -73,13 +73,16 @@ internal fun textOf(value: Value): String? = (unwrap(value) as? Text)?.value
 
 internal fun intOf(value: Value): Int? = (unwrap(value) as? IntValue)?.value
 
+/** Набранный номер короткий. Массив длиннее этого служит таблицей, и просматривать его каждый раз целиком незачем. */
+private const val MAX_CHECKED = 256
+
 internal fun dependsOnDialed(value: Value, depth: Int = 0): Boolean = when (value) {
     is Text -> value.origin == Origin.Dialed
     is Dialed, DialedNumber -> true
     is HashValue -> dependsOnDialed(value.source)
     is Unknown -> value.dialed
     is Instance -> depth < 3 && contentOf(value).any { dependsOnDialed(it, depth + 1) }
-    is ArrayValue -> depth < 3 && value.items.any { dependsOnDialed(it, depth + 1) }
+    is ArrayValue -> depth < 3 && (0 until minOf(value.items.size, MAX_CHECKED)).any { dependsOnDialed(value.items[it], depth + 1) }
     else -> false
 }
 
