@@ -5,6 +5,7 @@ import ru.antikiller.analyzer.DeviceFact
 import ru.antikiller.analyzer.FakeDevice
 import ru.antikiller.analyzer.Risk
 import ru.antikiller.analyzer.TestApp
+import ru.antikiller.analyzer.apk.DexClasses
 import java.util.concurrent.CancellationException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -448,6 +449,117 @@ class HiddenCodesTest {
     }
 
     @Test
+    fun `application that never had a program is not a problem`() {
+        assertEquals(ProblemKind.NO_CODE, TestApp("com.android.phone").analyze(scanLiterals = true).problem?.kind)
+        assertNull(TestApp("com.android.phone.overlay").withoutCode().analyze(scanLiterals = true).problem)
+        assertNull(TestApp("com.android.phone.overlay").overlay().analyze(scanLiterals = true).problem)
+    }
+
+    @Test
+    fun `background task without a visible purpose is not promised to be harmless`() {
+        val report = app().type("Task", DexClasses.OBJECT).secretReceiver(
+            "Codes",
+            """
+            const-string v1, "729"
+            invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v1
+            if-eqz v1, :end
+            new-instance v1, Lcom/example/Task;
+            invoke-direct {v1}, Lcom/example/Task;-><init>()V
+            new-instance v2, Landroid/os/Handler;
+            invoke-direct {v2}, Landroid/os/Handler;-><init>()V
+            invoke-virtual {v2, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+            :end
+            """,
+        ).analyze()
+        assertEquals(Risk.UNVERIFIED, report.codes.single().autoRisk)
+    }
+
+    @Test
+    fun `source of a code is the class that checks it`() {
+        val check = """
+            const-string v1, "4242"
+            invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+        """
+        val direct = app().secretReceiver("Codes", check).analyze().codes.single()
+        assertEquals("com.example.Codes", direct.receiver)
+        assertEquals("com.example.Codes", direct.handler)
+
+        // Имя `b` дал обфускатор, владельцу оно ничего не скажет: называется тот, кто его вызвал.
+        val obfuscated = app().type(
+            "b", DexClasses.OBJECT,
+            """
+            .method public static check(Ljava/lang/String;)V
+                .registers 3
+                const-string v0, "4242"
+                invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                return-void
+            .end method
+            """,
+        ).secretReceiver("Codes", "invoke-static {v0}, Lcom/example/b;->check(Ljava/lang/String;)V").analyze().codes.single()
+        assertEquals("4242", obfuscated.code)
+        assertEquals("com.example.Codes", obfuscated.handler)
+    }
+
+    @Test
+    fun `receiver of a Google app hands the code to its real handler`() {
+        val report = app().type(
+            "Base", "Landroid/content/BroadcastReceiver;",
+            """
+            .method public onReceive(Landroid/content/Context;Landroid/content/Intent;)V
+                .registers 4
+                invoke-static {p1, p2}, Lcom/example/Missing;->inject(Ljava/lang/Object;Ljava/lang/Object;)V
+                return-void
+            .end method
+            """,
+        ).smali(
+            """
+            .class public Lcom/example/Codes;
+            .super Lcom/example/Base;
+            .method public constructor <init>()V
+                .registers 1
+                invoke-direct {p0}, Lcom/example/Base;-><init>()V
+                return-void
+            .end method
+            .method protected handler(Ljava/lang/Object;)Lcom/example/Handler;
+                .registers 3
+                check-cast p1, Lcom/example/Entry;
+                invoke-interface {p1}, Lcom/example/Entry;->handler()Lcom/example/VoicemailHandler;
+                move-result-object v0
+                return-object v0
+            .end method
+            """,
+        ).smali(".class public interface abstract Lcom/example/Handler;\n.super Ljava/lang/Object;").type(
+            "VoicemailHandler", DexClasses.OBJECT,
+            """
+            .method public handle(Landroid/content/Intent;I)V
+                .registers 8
+                iget-object v3, p0, Lcom/example/VoicemailHandler;->context:Landroid/content/Context;
+                invoke-virtual {p1}, Landroid/content/Intent;->getData()Landroid/net/Uri;
+                move-result-object v0
+                invoke-virtual {v0}, Landroid/net/Uri;->getHost()Ljava/lang/String;
+                move-result-object v0
+                const-string v1, "886266344"
+                invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v1
+                if-eqz v1, :end
+                new-instance v1, Landroid/content/Intent;
+                const-class v2, Lcom/example/Info;
+                invoke-direct {v1, v3, v2}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
+                invoke-virtual {v3, v1}, Landroid/content/Context;->startActivity(Landroid/content/Intent;)V
+                :end
+                return-void
+            .end method
+            """,
+        ).analyze()
+        val code = report.codes.single()
+        assertEquals("886266344", code.code)
+        assertEquals("com.example.VoicemailHandler", code.handler)
+        assertEquals("com.example.Info", code.targets.single().className)
+        assertNull(report.problem)
+    }
+
+    @Test
     fun `declared receiver often opens its screen without checking the code`() {
         val report = TestApp().receiver("Codes", hosts = listOf("4636")).activity("Info").type(info[0], info[1])
             .secretReceiver("Codes", open).analyze()
@@ -530,7 +642,7 @@ class HiddenCodesTest {
     @Test
     fun `dialer literals with their targets`() {
         val app = dialer()
-        assertEquals(emptyList(), app.analyze().codes, "без запроса звонилка не просматривается")
+        assertEquals(emptyList(), app.analyze().codes, "без запроса такие коды не ищутся")
         val report = app.analyze(FakeDevice(build = mapOf("MANUFACTURER" to "other")), scanLiterals = true)
         // *#21# и *#43# — запросы к оператору.
         assertEquals(

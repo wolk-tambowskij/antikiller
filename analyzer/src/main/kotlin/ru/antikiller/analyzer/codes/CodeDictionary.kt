@@ -19,7 +19,7 @@ class CodeDictionary(private val entries: List<Entry>) {
         val risk: Risk,
         val name: Localized,
         val description: Localized,
-        /** Что случится с данными и можно ли это отменить: текст предупреждения перед передачей в звонилку. */
+        /** Что случится с данными и можно ли это отменить: текст предупреждения перед выполнением. */
         val warning: Localized? = null,
     )
 

@@ -6,7 +6,7 @@ import kotlinx.serialization.json.Json
 /** Как набрать код. */
 data class DialString(
     val text: String,
-    /** Проверено ли, что звонилки этого производителя понимают такой набор. */
+    /** Проверено ли, что телефоны этого производителя понимают такой набор. */
     val isConfirmed: Boolean,
 )
 

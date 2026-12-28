@@ -84,14 +84,18 @@ with ARSCLib and the program with dexlib2.
    `Explorer` runs it again with the other outcome. A code that appears only then belongs to another
    firmware variant, and the condition is kept with it. If Android hides the property from the app, the
    result is “condition not verified”.
-4. **Dialer codes.** In dialers and engineering menus `LiteralSearch` looks for strings such as `*#899#` and
+4. **Phone app codes.** In Phone apps and engineering menus `LiteralSearch` looks for strings such as `*#899#` and
    runs the methods that use them. Requests to the operator, such as `*#21#`, are skipped.
 5. **What the code does.** The receiver runs once more with each found code. Opened screens, messages and
    dangerous calls are recorded.
 
 If the interpreter cannot follow a receiver to the end, `StaticSearch` adds the numbers compared in its
 classes, and the app appears in the list of apps that could not be fully analysed. An app without
-`classes.dex`, as in firmware for Android 8 and 9 that keeps the program in `oat`, is listed there too.
+`classes.dex`, as in firmware for Android 8 and 9 that keeps the program in `oat`, is listed there too. Apps
+without any program, such as resource overlays, hold no codes and are skipped.
+
+Receivers of Google apps are empty shells: the shared `onReceive` finds the real handler through dependency
+injection. `WrappedReceivers` finds that handler by its type and calls it directly.
 
 One app may take at most two minutes. When the time is up, the codes found so far are kept, their risk is at
 least “not verified”, and the app is listed as not fully analysed. Cancelling stops the work at once.
@@ -107,6 +111,16 @@ about changes. Files the app cannot read are copied over the connection, if ther
 
 `CodeHandover` is the only way out for a code. It refuses a risky one without a `RiskConsent`, which is
 created by the confirmation button, fits one code and one action, and works once.
+
+**Running a code.** A Phone app deliberately does not run a code received from another app: it waits in the
+number field, and the call button sends it to the operator. The mark “filled by another app” is cleared when
+the field becomes empty, and Google's Phone app empties the field before showing the next number it receives.
+So `CodeRunner` sends two `ACTION_DIAL` intents: the code without its last character, which means nothing, and
+then the whole code. Android forbids starting activities from the background, and by the second intent the
+Phone app covers AntiKiller. Without a connection the short-lived `HandoverActivity` gives the ten-second
+grace period Android allows; with a connection the second intent is sent by shell, which has no such limit,
+and the focused window is compared before and after. The shell cannot send `SECRET_CODE` broadcasts itself:
+they are protected since Android 13.
 
 ## Firmware-specific data
 

@@ -28,7 +28,7 @@ data class AnalyzerLimits(
 /**
  * Ищет секретные коды в одном системном приложении. Файлы только читает.
  *
- * @param scanLiterals искать ли коды вида `*#899#`: только для звонилки и инженерных меню
+ * @param scanLiterals искать ли коды вида `*#899#`: только для «Телефона» и инженерных меню
  */
 class PackageAnalyzer(
     private val apk: ApkArchive,
@@ -47,6 +47,7 @@ class PackageAnalyzer(
     fun analyze(manifest: AppManifest = AppManifest.read(apk)): PackageReport = examine(manifest).copy(facts = device.facts())
 
     private fun examine(manifest: AppManifest): PackageReport {
+        if (!manifest.hasCode) return PackageReport(manifest.packageName, manifest.versionCode, emptyList())
         val receivers = manifest.receivers.filter { it.enabled }.flatMap { receiver ->
             receiver.filters.filter(::isSecretCode).map { receiver to it }
         }
@@ -85,17 +86,28 @@ class PackageAnalyzer(
             val scheme = filter.schemes.firstOrNull { SECRET.containsMatchIn(it) } ?: filter.schemes.firstOrNull() ?: DEFAULT_SCHEME
             val type = Library.typeName(receiver.targetClass)
             val entry = Explorer.Entry { machine, code -> machine.deliver(type, action, scheme, code) }
-            val explorer = Explorer(program, budget)
+            val inner = WrappedReceivers(dex).handlers(type).map { handler ->
+                Explorer.Entry { machine, code -> machine.deliver(handler, action, scheme, code) }
+            }
 
             fun add(code: String, source: CodeSource, behaviour: Behaviour) {
                 found += describe(manifest, program, risks, code, source, action, receiver.className, behaviour)
             }
 
             val hosts = filter.hosts.filter { '*' !in it }.distinct()
-            hosts.forEach { add(it, CodeSource.DECLARED, explorer.declaredCode(entry, it)) }
+            for (host in hosts) {
+                val explorer = Explorer(program, budget)
+                val direct = inner.map { explorer.declaredCode(it, host) }.firstOrNull { !it.isEmpty() }
+                add(host, CodeSource.DECLARED, direct ?: explorer.declaredCode(entry, host))
+            }
             if (hosts.size == filter.hosts.distinct().size && hosts.isNotEmpty()) continue
 
-            val hidden = explorer.hiddenCodes(entry)
+            var explorer = Explorer(program, budget)
+            var hidden = inner.fold(emptyMap<String, Behaviour>()) { known, next -> explorer.hiddenCodes(next) + known }
+            if (hidden.isEmpty() || explorer.isIncomplete) {
+                explorer = Explorer(program, budget)
+                hidden = explorer.hiddenCodes(entry) + hidden
+            }
             hidden.forEach { (code, behaviour) -> add(code, CodeSource.HIDDEN, behaviour) }
             if (hidden.isEmpty() || explorer.isIncomplete) {
                 problem = PackageProblem(ProblemKind.INCOMPLETE, receiver.className)
@@ -142,9 +154,9 @@ class PackageAnalyzer(
         val opened = targets.filter { it.isOwn && it.className != null }.map { Library.typeName(it.className!!) } + behaviour.callbacks
         val signals = behaviour.signals.toList() + opened.distinct().flatMap(risks::component)
         var risk = RiskScan.risk(signals)
-        // Время вышло: признаки могли остаться ненайденными, «Просмотр» обещать нельзя.
+        // «Просмотр» обещать нельзя, если не хватило времени или так и не видно, что делает код.
         val isUnclear = program.budget.isOver || behaviour.isPartial || targets.any { !it.isOwn || isObfuscated(program.dex, it) } ||
-            targets.isEmpty() && behaviour.signals.isEmpty() && behaviour.callbacks.isEmpty()
+            targets.isEmpty() && behaviour.signals.isEmpty() && (behaviour.callbacks.isEmpty() || behaviour.messages.isEmpty())
         if (isUnclear) risk = maxOf(risk, Risk.UNVERIFIED)
         return FoundCode(
             packageName = manifest.packageName,
@@ -154,6 +166,7 @@ class PackageAnalyzer(
             state = behaviour.state,
             action = action,
             receiver = receiver,
+            handler = behaviour.handler?.let(::className),
             conditions = behaviour.conditions,
             targets = targets,
             messages = behaviour.messages.toList(),
@@ -179,6 +192,9 @@ class PackageAnalyzer(
         }
     }
 
+    /** `Lcom/example/Codes;` → `com.example.Codes` */
+    private fun className(type: String) = type.removeSurrounding("L", ";").replace('/', '.')
+
     private fun title(label: LabelRef): Localized? = label.text?.let { Localized(it) } ?: resources.localized(label.resourceId)
 
     private fun isObfuscated(dex: DexClasses, target: CodeTarget): Boolean {
@@ -196,7 +212,7 @@ class PackageAnalyzer(
         fun isSecretCode(filter: IntentFilterInfo) =
             filter.actions.any { SECRET.containsMatchIn(it) } || filter.schemes.any { SECRET.containsMatchIn(it) }
 
-        /** Стоит ли искать в приложении коды вида `*#899#`: это звонилка или инженерное меню. */
+        /** Стоит ли искать в приложении коды вида `*#899#`: это «Телефон» или инженерное меню. */
         fun mayHoldLiterals(manifest: AppManifest): Boolean =
             ENGINEERING.containsMatchIn(manifest.packageName) ||
                 manifest.components.any { component ->

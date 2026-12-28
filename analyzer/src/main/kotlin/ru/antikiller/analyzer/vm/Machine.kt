@@ -71,7 +71,7 @@ internal class Machine(val program: Program, val world: World, private val codeP
     private val frames = ArrayList<Frame>()
     private val visits = HashMap<String, Int>()
 
-    private class Frame(val method: DexMethod, val body: MethodBody) {
+    private class Frame(val method: DexMethod, val body: MethodBody, val self: Value?) {
         /** Откуда вызван метод: пока он выполняется, это не меняется. Нужно не каждому, поэтому заполняется по требованию. */
         var callers: String? = null
         val registers = arrayOfNulls<Value>(body.registerCount)
@@ -97,13 +97,22 @@ internal class Machine(val program: Program, val world: World, private val codeP
      * [code] null означает «какой-то код, не равный ни одному из известных программе».
      */
     fun deliver(receiver: String, action: String, scheme: String, code: String?) {
+        callByName(create(receiver), "onReceive", Unknown(Library.CONTEXT), dialedIntent(action, scheme, code))
+    }
+
+    /** То же, но сразу настоящему обработчику, в обход приёмника-обёртки. */
+    fun deliver(handler: DexMethod, action: String, scheme: String, code: String?) {
+        val self = if (handler.isStatic) emptyList() else listOf(Unknown(handler.owner.type))
+        invoke(handler, self + handler.parameterTypes.map { if (it == INTENT) dialedIntent(action, scheme, code) else Unknown(it) })
+    }
+
+    private fun dialedIntent(action: String, scheme: String, code: String?): Value {
         val address = "$scheme://"
-        val data = if (code == null) Dialed(address) else Text(address + code, Origin.Dialed)
-        callByName(create(receiver), "onReceive", Unknown(Library.CONTEXT), library.newIntent(action, data))
+        return library.newIntent(action, if (code == null) Dialed(address) else Text(address + code, Origin.Dialed))
     }
 
     /**
-     * Вызывает метод звонилки, подставив набранный номер вместо строковых параметров.
+     * Вызывает метод «Телефона», подставив набранный номер вместо строковых параметров.
      * [text] null означает номер, не равный ни одному из известных программе.
      */
     fun probe(method: DexMethod, text: String?) {
@@ -125,7 +134,7 @@ internal class Machine(val program: Program, val world: World, private val codeP
         val body = method.body ?: return Unknown(method.returnType)
         if (frames.size >= MAX_DEPTH) throw Stopped()
         if (method.isStatic) initialize(method.owner.type)
-        val frame = Frame(method, body)
+        val frame = Frame(method, body, arguments.firstOrNull())
         val parameters = if (method.isStatic) method.parameterTypes else listOf(DexClasses.OBJECT) + method.parameterTypes
         var register = body.registerCount - parameters.sumOf { width(it) }
         parameters.forEachIndexed { index, type ->
@@ -325,7 +334,13 @@ internal class Machine(val program: Program, val world: World, private val codeP
     }
 
     fun found(code: String) {
-        if (codePattern.matches(code)) trace.compared += code
+        if (codePattern.matches(code)) trace.compared.getOrPut(code, ::handler)
+    }
+
+    /** Класс, который сейчас проверяет код: ближайший с настоящим именем, а не сокращённым при сборке. */
+    private fun handler(): String? = frames.asReversed().firstNotNullOfOrNull { frame ->
+        val self = if (frame.method.isStatic) null else frame.self as? Instance
+        listOfNotNull(self?.type, frame.method.owner.type).firstOrNull { program.dex.find(it) != null && isReadable(it) }
     }
 
     /** `switch` по хэшу: подходящие строки берём из того же метода, где он стоит. */
@@ -663,6 +678,7 @@ internal class Machine(val program: Program, val world: World, private val codeP
 
     companion object {
         const val STRING = "Ljava/lang/String;"
+        const val INTENT = "Landroid/content/Intent;"
         const val THROWABLE = "Ljava/lang/Throwable;"
 
         /** Значение, которого нет ни в одной прошивке: «что угодно другое». */
@@ -675,6 +691,11 @@ internal class Machine(val program: Program, val world: World, private val codeP
         private const val MAX_STEPS = 100_000
         private const val STEPS_PER_CHECK = 512
         private const val MAX_DEPTH = 60
+
+        private const val MAX_SHORT_NAME = 3
+
+        /** Обфускатор даёт классам имена из одной-трёх букв или складывает их в пустой пакет. */
+        fun isReadable(type: String) = '/' in type && type.removeSuffix(";").substringAfterLast('/').length > MAX_SHORT_NAME
         private const val MAX_LOOP = 3
         private const val MAX_ARRAY = 100_000
         private const val SITE_DEPTH = 4

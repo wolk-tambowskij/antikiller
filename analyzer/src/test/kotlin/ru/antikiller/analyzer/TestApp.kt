@@ -38,6 +38,8 @@ class TestApp(private val packageName: String = "com.example") {
     private val classes = ArrayList<String>()
     private val files = LinkedHashMap<String, ByteArray>()
     private val arrays = HashMap<Int, List<String>>()
+    private var hasCode = true
+    private var isOverlay = false
 
     fun receiver(name: String, action: String = STANDARD_ACTION, scheme: String = "android_secret_code", hosts: List<String> = emptyList()) = apply {
         components += Component("receiver", "$packageName.$name", action, scheme, hosts)
@@ -52,6 +54,10 @@ class TestApp(private val packageName: String = "com.example") {
     fun file(path: String, text: String) = apply { files[path] = text.toByteArray() }
 
     fun array(id: Int, vararg items: String) = apply { arrays[id] = items.toList() }
+
+    fun withoutCode() = apply { hasCode = false }
+
+    fun overlay() = apply { isOverlay = true }
 
     /** Класс с одним методом, остальное одинаково. */
     fun type(name: String, parent: String, vararg methods: String) = smali(
@@ -131,6 +137,8 @@ class TestApp(private val packageName: String = "com.example") {
         block.packageName = packageName
         block.versionCode = 7
         val application = block.getOrCreateApplicationElement()
+        if (isOverlay) block.manifestElement.newElement("overlay")
+        if (!hasCode) application.getOrCreateAndroidAttribute("hasCode", 0x0101000c).setValueAsBoolean(false)
         for (component in components) {
             val element = application.newElement(component.tag)
             element.android("name", 0x01010003, component.name)

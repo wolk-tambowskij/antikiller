@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -75,10 +76,12 @@ fun CodesScreen(model: CodesViewModel = viewModel()) {
     val isPreparing by model.isPreparing.collectAsStateWithLifecycle()
     val pending by model.pending.collectAsStateWithLifecycle()
     val connected by model.isConnected.collectAsStateWithLifecycle()
+    val lastRun by model.lastRun.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var risks by rememberSaveable(stateSaver = RiskSetSaver) { mutableStateOf(emptySet()) }
     var withOther by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
 
     val shown = content ?: return
     val rows = remember(shown, query, risks, withOther) { shown.rows.visible(query, risks, withOther) }
@@ -92,7 +95,7 @@ fun CodesScreen(model: CodesViewModel = viewModel()) {
                     otherVariants = shown.rows.count { it.isOtherVariant }, withOther, { withOther = it },
                 )
             }
-            if (!model.hasDialer) item(key = "no-dialer") { Note(stringResource(R.string.codes_no_dialer)) }
+            if (!model.hasPhoneApp) item(key = "no-phone-app") { Note(stringResource(R.string.codes_no_phone_app)) }
             if (rows.isEmpty()) item(key = "nothing") { Note(stringResource(R.string.codes_nothing)) }
             for ((packageName, group) in rows.groupBy { it.entry.found.packageName }) {
                 item(key = "app:$packageName") { GroupTitle(group.first().app, packageName.takeIf { it != "*" }) }
@@ -100,9 +103,17 @@ fun CodesScreen(model: CodesViewModel = viewModel()) {
                     CodeItem(
                         row,
                         isExpanded = expanded == row.entry.id,
-                        hasDialer = model.hasDialer,
-                        onToggle = { expanded = row.entry.id.takeIf { it != expanded } },
-                        onSend = { way -> model.send(row.entry, way) },
+                        canRun = model.hasPhoneApp,
+                        lastRun = lastRun?.takeIf { it.number == row.entry.dial?.text }?.text,
+                        onToggle = {
+                            // Иначе после возврата из «Телефона» клавиатура закроет ответ, а список прыгнет к полю поиска.
+                            focus.clearFocus()
+                            expanded = row.entry.id.takeIf { it != expanded }
+                        },
+                        onSend = { way ->
+                            focus.clearFocus()
+                            model.send(row.entry, way)
+                        },
                     )
                     HorizontalDivider()
                 }
@@ -204,7 +215,14 @@ private fun GroupTitle(app: String, packageName: String?) {
 
 /** Код нельзя выделить и скопировать в обход предупреждения, поэтому это простой текст. */
 @Composable
-private fun CodeItem(row: CodeRow, isExpanded: Boolean, hasDialer: Boolean, onToggle: () -> Unit, onSend: (HandoverWay) -> Unit) {
+private fun CodeItem(
+    row: CodeRow,
+    isExpanded: Boolean,
+    canRun: Boolean,
+    lastRun: String?,
+    onToggle: () -> Unit,
+    onSend: (HandoverWay) -> Unit,
+) {
     val dial = row.entry.dial
     Column(
         Modifier.fillMaxWidth()
@@ -233,16 +251,17 @@ private fun CodeItem(row: CodeRow, isExpanded: Boolean, hasDialer: Boolean, onTo
         if (!isExpanded) return@Column
 
         if (row.isAutomatic) Small(stringResource(R.string.code_automatic))
+        row.source?.let { Small(it) }
         if (dial == null) {
             Small(stringResource(R.string.code_no_format))
             return@Column
         }
         if (!dial.isConfirmed) Small(stringResource(R.string.code_format_unconfirmed))
-        if (hasDialer) Small(stringResource(R.string.code_dialer_hint))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (hasDialer) FilledTonalButton(onClick = { onSend(HandoverWay.DIALER) }) { Text(stringResource(R.string.code_to_dialer)) }
+            if (canRun) FilledTonalButton(onClick = { onSend(HandoverWay.RUN) }) { Text(stringResource(R.string.code_run)) }
             OutlinedButton(onClick = { onSend(HandoverWay.CLIPBOARD) }) { Text(stringResource(R.string.code_copy)) }
         }
+        lastRun?.let { Text(it, Modifier.testTag("last-run"), style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
@@ -311,7 +330,7 @@ private fun WarningDialog(pending: PendingHandover, onConfirm: () -> Unit, onDis
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 pending.warning.forEach { Text(it) }
-                if (pending.way == HandoverWay.CLIPBOARD) Text(stringResource(R.string.warning_next_copy))
+                Text(stringResource(if (pending.way == HandoverWay.RUN) R.string.warning_next_run else R.string.warning_next_copy))
                 Row(
                     Modifier.fillMaxWidth().toggleable(value = understood, role = Role.Checkbox, onValueChange = { understood = it }),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -325,7 +344,7 @@ private fun WarningDialog(pending: PendingHandover, onConfirm: () -> Unit, onDis
         confirmButton = { Button(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
         dismissButton = {
             TextButton(onClick = onConfirm, enabled = understood) {
-                Text(stringResource(if (pending.way == HandoverWay.DIALER) R.string.code_to_dialer else R.string.code_copy))
+                Text(stringResource(if (pending.way == HandoverWay.RUN) R.string.code_run else R.string.code_copy))
             }
         },
     )
@@ -338,7 +357,7 @@ private fun ResultMessage(model: CodesViewModel) {
     LaunchedEffect(result) {
         val (way, outcome) = result ?: return@LaunchedEffect
         val text = when {
-            outcome == HandoverResult.NO_DIALER -> R.string.codes_dialer_failed
+            outcome == HandoverResult.NO_PHONE_APP -> R.string.codes_phone_failed
             outcome == HandoverResult.NO_FORMAT -> R.string.code_no_format
             // С Android 13 система сама показывает, что скопировано.
             way == HandoverWay.CLIPBOARD && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> R.string.code_copied

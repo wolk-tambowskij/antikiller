@@ -24,8 +24,9 @@
 `ci/emulator-tests.sh <directory with APKs> <directory for reports>` works with a running emulator.
 
 - `LaunchTest`: the app starts, tabs switch, the state survives recreation.
-- `CodesTest`: codes are found in the system image, a harmless code appears whole in the dialer, and a risky
-  one gets there only after the warning is confirmed.
+- `CodesTest`: codes are found in the system image, a harmless code reaches the Phone app, and a risky one gets
+  there only after the warning is confirmed. The AOSP Phone app keeps the code in the number field, the Google
+  one runs it.
 - `TcpConnectionTest`: the app connects to the emulator's adbd at `127.0.0.1:5555` and runs commands. An
   emulator's adbd does not listen on TCP by itself, so the script opens the port with `adb reverse`.
 - `WirelessPairingTest`: Android 11 and newer. Pairing with a code from the settings screen, then Wi-Fi
@@ -42,8 +43,8 @@ Only the owner of the reference phone, RugOne Xever 7 Pro with Android 16, can c
 - reconnecting after a restart without a code;
 - firmware restrictions of the shell user;
 - the list of codes and its descriptions;
-- whether the phone's dialer runs a code when the call button is tapped. The AOSP dialer in the Android 8
-  emulator does not: it starts a call, and runs a code only when it is typed or pasted.
+- whether the phone's own Phone app runs a code. The AOSP one in the Android 8 emulator does not: it runs a
+  code only when it is typed or pasted.
 
 ## Test APKs
 

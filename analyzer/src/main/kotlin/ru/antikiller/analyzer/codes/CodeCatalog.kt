@@ -5,12 +5,12 @@ import ru.antikiller.analyzer.Risk
 /** Строка списка кодов: что нашли, как это набрать и чем это грозит. */
 data class CodeEntry(
     val found: FoundCode,
-    /** null: способ набора не установлен, передать в звонилку нечего. */
+    /** null: способ набора не установлен, выполнить код нельзя. */
     val dial: DialString?,
     /** Запись словаря или null, если описание придётся строить по коду программы. */
     val known: CodeDictionary.Entry?,
     val risk: Risk,
-    /** Стандартный код, которого в этой звонилке найти не удалось. */
+    /** Стандартный код, которого в этом «Телефоне» найти не удалось. */
     val mayBeUnsupported: Boolean = false,
 ) {
     val id get() = "${found.packageName}/${found.code}"
@@ -20,6 +20,7 @@ object CodeCatalog {
 
     const val IMEI = "*#06#"
     const val REGULATORY = "*#07#"
+    val STANDARD = setOf(IMEI, REGULATORY)
 
     /**
      * Сводит разбор всех приложений в один список.
@@ -33,7 +34,7 @@ object CodeCatalog {
         hasTelephony: Boolean,
     ): List<CodeEntry> {
         val found = reports.flatMap { it.codes }
-        val standard = if (hasTelephony) listOf(IMEI, REGULATORY) else emptyList()
+        val standard = if (hasTelephony) STANDARD else emptySet()
         val inDialer = found.filter { it.source == CodeSource.DIALER && it.state != CodeState.OTHER_VARIANT }.map { it.code }.toSet()
         val standardEntries = standard.map { code ->
             val known = dictionary.find(CodeDictionary.ANY_PACKAGE, code)
@@ -42,7 +43,7 @@ object CodeCatalog {
         }
         val others = found
             .filter { it.source != CodeSource.DIALER || it.code !in standard }
-            // Один литерал часто есть и в звонилке, и в службе телефона: оставляем тот, что точно действует.
+            // Один литерал часто есть и в «Телефоне», и в службе телефонии: оставляем тот, что точно действует.
             .sortedBy { it.state }
             .distinctBy { if (it.source == CodeSource.DIALER) it.code else "${it.packageName}/${it.code}" }
             .map { code ->

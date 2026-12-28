@@ -85,12 +85,18 @@ from apps, and the shell user can read more of them. Codes that depend on a hidd
 
 Tap a code to see its full description and the buttons.
 
-- **To dialer** opens the dialer with the code in the number field. Tap the call button there.
-- **Copy** puts the code on the clipboard. Paste it into the empty number field.
+- **Run** opens the Phone app, which runs the code by itself. Do not tap the call button: it sends the code
+  to your operator.
+- **Copy** puts the code on the clipboard. Paste it into the empty number field of the Phone app.
 
-Which way works depends on the dialer. Dialers based on Android's own one deliberately do not run a code
-that came from another app: the call button starts an ordinary call. Hang up and use **Copy**. When a code
-is pasted, they run it at once, without the call button.
+**Run** works with the Phone app by Google. If the code stays in the number field, your Phone app does not
+run codes received from other apps: clear the field and use **Copy**.
+
+Some codes work without opening a screen, and some do nothing on a particular phone. With a connection
+AntiKiller checks what happened and shows it under the buttons: which screen opened, or that none did.
+
+**Source** names the app and the class that checks the code. For a code with an unknown purpose this is
+often the best hint: `DisableChargeHostHandle` speaks for itself.
 
 | Risk | Meaning |
 |---|---|

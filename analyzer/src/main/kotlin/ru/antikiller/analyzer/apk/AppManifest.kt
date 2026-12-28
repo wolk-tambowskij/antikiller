@@ -32,6 +32,8 @@ data class AppManifest(
     val versionCode: Long,
     val label: LabelRef?,
     val components: List<ComponentInfo>,
+    /** false: в приложении только ресурсы, например накладка на другое приложение. Кодам взяться неоткуда. */
+    val hasCode: Boolean = true,
 ) {
     val receivers get() = components.filter { it.kind == ComponentKind.RECEIVER }
 
@@ -64,13 +66,16 @@ data class AppManifest(
                     label = element.label(),
                 )
             }
-            val major = block.manifestElement?.searchAttributeByResourceId(ATTR_VERSION_CODE_MAJOR)?.data ?: 0
+            val root = block.manifestElement
+            val major = root?.searchAttributeByResourceId(ATTR_VERSION_CODE_MAJOR)?.data ?: 0
             val minor = block.versionCode ?: 0
             return AppManifest(
                 packageName = packageName,
                 versionCode = (major.toLong() shl 32) or (minor.toLong() and 0xffffffffL),
                 label = application?.label(),
                 components = components,
+                // Старые прошивки не помечают накладки отдельно.
+                hasCode = application?.bool(ATTR_HAS_CODE, true) == true && root?.children().orEmpty().none { it.name == "overlay" },
             )
         }
 
@@ -126,6 +131,7 @@ data class AppManifest(
 
         private const val ATTR_LABEL = 0x01010001
         private const val ATTR_NAME = 0x01010003
+        private const val ATTR_HAS_CODE = 0x0101000c
         private const val ATTR_ENABLED = 0x0101000e
         private const val ATTR_TARGET_ACTIVITY = 0x01010202
         private const val ATTR_SCHEME = 0x01010027

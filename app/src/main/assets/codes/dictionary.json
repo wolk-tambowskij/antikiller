@@ -11,8 +11,8 @@
         "en": "IMEI"
       },
       "description": {
-        "ru": "Показывает IMEI телефона. Код обрабатывает сама звонилка.",
-        "en": "Shows the phone’s IMEI. The dialer handles this code itself."
+        "ru": "Показывает IMEI телефона. Код обрабатывает само приложение «Телефон».",
+        "en": "Shows the phone’s IMEI. The Phone app handles this code itself."
       }
     },
     {
@@ -26,8 +26,8 @@
         "en": "Regulatory and SAR info"
       },
       "description": {
-        "ru": "Сведения об излучении (SAR) и сертификации. Код обрабатывает сама звонилка.",
-        "en": "Radiation (SAR) and certification details. The dialer handles this code itself."
+        "ru": "Сведения об излучении (SAR) и сертификации. Код обрабатывает само приложение «Телефон».",
+        "en": "Radiation (SAR) and certification details. The Phone app handles this code itself."
       }
     },
     {

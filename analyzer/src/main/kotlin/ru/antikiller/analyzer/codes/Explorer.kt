@@ -21,7 +21,12 @@ internal data class Behaviour(
     val callbacks: Set<String>,
     val messages: Set<Localized>,
     val isPartial: Boolean,
-)
+    /** Класс, который сравнивает набранный код с этим. null: не установлен. */
+    val handler: String? = null,
+) {
+    /** Не найдено ни одного действия. */
+    fun isEmpty() = launches.isEmpty() && signals.isEmpty() && callbacks.isEmpty() && messages.isEmpty()
+}
 
 /**
  * Прогоняет обработчик кодов много раз, каждый раз меняя исход одной ещё не пройденной развилки.
@@ -53,24 +58,26 @@ internal class Explorer(
         val base = visits.firstOrNull() ?: return emptyMap()
         if (visits.any { it.trace.isOpaque } || base.trace.isStopped) isIncomplete = true
 
-        val codes = visits.flatMap { it.trace.compared }.distinct()
-        return codes.associateWith { code ->
-            if (code in base.trace.compared) {
-                // Исход этой развилки неизвестен, а от него зависит, действует ли код.
-                val depends = visits.any { code !in it.trace.compared && it.world.isOneUnknownAway() }
-                behaviour(entry, code, World(), covered, if (depends) CodeState.CONDITION_UNVERIFIED else CodeState.ACTIVE)
-            } else {
-                val visit = visits.filter { code in it.trace.compared }.minBy { it.world.facts.size * 100 + it.world.branches.size }
-                val world = minimize(visit.world) { code in run(entry, it, null).compared }
-                val conditions = conditions(world.facts)
-                // Если время вышло, среди условий могли остаться лишние, и «другая прошивка» было бы выдумкой.
-                val isKnown = conditions.any { it.isReadable } && !budget.isOver
-                val state = if (isKnown) CodeState.OTHER_VARIANT else CodeState.CONDITION_UNVERIFIED
-                val found = behaviour(entry, code, world, covered, state)
-                if (conditions.isEmpty()) found else found.copy(state = state, conditions = conditions)
-            }
-        }
+        val codes = LinkedHashMap<String, String?>()
+        for (visit in visits) for ((code, handler) in visit.trace.compared) codes.putIfAbsent(code, handler)
+        return codes.mapValues { (code, handler) -> hiddenCode(entry, code, visits, covered).copy(handler = handler) }
     }
+
+    private fun hiddenCode(entry: Entry, code: String, visits: List<Visit>, covered: Set<Pair<String, Boolean>>): Behaviour =
+        if (code in visits.first().trace.compared) {
+            // Исход этой развилки неизвестен, а от него зависит, действует ли код.
+            val depends = visits.any { code !in it.trace.compared && it.world.isOneUnknownAway() }
+            behaviour(entry, code, World(), covered, if (depends) CodeState.CONDITION_UNVERIFIED else CodeState.ACTIVE)
+        } else {
+            val visit = visits.filter { code in it.trace.compared }.minBy { it.world.facts.size * 100 + it.world.branches.size }
+            val world = minimize(visit.world) { code in run(entry, it, null).compared }
+            val conditions = conditions(world.facts)
+            // Если время вышло, среди условий могли остаться лишние, и «другая прошивка» было бы выдумкой.
+            val isKnown = conditions.any { it.isReadable } && !budget.isOver
+            val state = if (isKnown) CodeState.OTHER_VARIANT else CodeState.CONDITION_UNVERIFIED
+            val found = behaviour(entry, code, world, covered, state)
+            if (conditions.isEmpty()) found else found.copy(state = state, conditions = conditions)
+        }
 
     /**
      * Код из манифеста. Приёмник получает только его и часто даже не сверяет, поэтому сравнивать с
@@ -111,8 +118,6 @@ internal class Explorer(
         messages = traces.flatMap { it.messages }.toSet() - idle.messages,
         isPartial = traces.any { it.isStopped || it.isOpaque },
     )
-
-    private fun Behaviour.isEmpty() = launches.isEmpty() && signals.isEmpty() && callbacks.isEmpty() && messages.isEmpty()
 
     private fun conditions(facts: Map<DeviceFact, String>) = facts.map { (fact, value) ->
         Condition(fact, value.takeIf { it != Machine.OTHER }, program.device.value(fact), program.device.isReadable(fact))

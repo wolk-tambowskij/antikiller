@@ -30,7 +30,7 @@ class ScanCacheTest {
         "com.example", 5_000_000_000,
         listOf(
             FoundCode(
-                "com.example", 5_000_000_000, "0000", CodeSource.HIDDEN, CodeState.OTHER_VARIANT, "action", "Receiver",
+                "com.example", 5_000_000_000, "0000", CodeSource.HIDDEN, CodeState.OTHER_VARIANT, "action", "Receiver", "com.example.Handler",
                 listOf(Condition(DeviceFact.Property("ro.a"), "x", null, isReadable = false)),
                 listOf(CodeTarget(ComponentKind.ACTIVITY, "com.example", "Info", null, Localized("Сведения", "Info"), true)),
                 listOf(Localized("Готово", "Done")),

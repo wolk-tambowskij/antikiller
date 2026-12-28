@@ -10,12 +10,14 @@ import ru.antikiller.analyzer.Risk
 import ru.antikiller.analyzer.SignalKind
 import ru.antikiller.analyzer.apk.ComponentKind
 import ru.antikiller.analyzer.codes.CodeEntry
+import ru.antikiller.analyzer.codes.CodeSource
 import ru.antikiller.analyzer.codes.CodeState
 import ru.antikiller.analyzer.codes.CodeTarget
 import ru.antikiller.analyzer.codes.PackageProblem
 import ru.antikiller.analyzer.codes.ProblemKind
 import ru.antikiller.analyzer.codes.Purpose
 import ru.antikiller.app.R
+import ru.antikiller.app.codes.RunOutcome
 
 /** Слова о кодах: из словаря, а если записи нет, то из того, что видно в программе. */
 internal class CodeTexts(private val context: Context) {
@@ -40,10 +42,37 @@ internal class CodeTexts(private val context: Context) {
     fun description(entry: CodeEntry): String {
         entry.known?.let { return it.description.get(language) }
         val purpose = Purpose.of(entry.found)
-        if (purpose.isUnknown) return context.getString(R.string.code_unknown_text)
+        if (purpose.isUnknown) return unknown(entry)
         val actions = purpose.targets.take(MAX_LINES).map(::action)
         val messages = purpose.messages.take(MAX_LINES).map { context.getString(R.string.code_shows_message, it.get(language)) }
         return (actions + messages).distinct().joinToString(" ")
+    }
+
+    /** Что делает код, не видно, но имя класса часто говорит само: `DisableChargeHostHandle`. */
+    private fun unknown(entry: CodeEntry): String {
+        val source = sourceClass(entry)?.substringAfterLast('.') ?: return context.getString(R.string.code_unknown_text)
+        return context.getString(R.string.code_unknown_source, source)
+    }
+
+    /** Где код найден. null: код стандартный, и на этом телефоне он нигде не найден. */
+    fun source(entry: CodeEntry): String? {
+        if (entry.found.source == CodeSource.STANDARD) return null
+        return context.getString(R.string.code_source, sourceClass(entry) ?: entry.found.packageName)
+    }
+
+    private fun sourceClass(entry: CodeEntry) = entry.found.handler ?: entry.found.receiver
+
+    /** Что вышло из выполнения кода. null: ещё неизвестно. */
+    fun outcome(outcome: RunOutcome): String? = when (outcome) {
+        RunOutcome.InProgress -> null
+        RunOutcome.NotPassed -> context.getString(R.string.codes_phone_failed)
+        RunOutcome.Unchecked -> context.getString(R.string.run_unchecked)
+        RunOutcome.NoNewScreen -> context.getString(R.string.run_no_screen)
+        is RunOutcome.Opened -> {
+            val target = CodeTarget(ComponentKind.ACTIVITY, outcome.packageName, outcome.className, null, null, isOwn = false)
+            val screen = screenOf(target) ?: className(target) ?: outcome.packageName
+            "${context.getString(R.string.run_opened, screen)} ${context.getString(R.string.code_in_app, appName(outcome.packageName))}"
+        }
     }
 
     private fun action(target: CodeTarget): String {

@@ -1,7 +1,7 @@
 package ru.antikiller.analyzer.codes
 
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
+import com.android.tools.smali.dexlib2.dexbacked.DexBackedClassDef
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedMethod
 import com.android.tools.smali.dexlib2.dexbacked.reference.DexBackedStringReference
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
@@ -10,30 +10,38 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import ru.antikiller.analyzer.apk.DexClasses
 import ru.antikiller.analyzer.apk.DexMethod
 import ru.antikiller.analyzer.vm.Budget
+import ru.antikiller.analyzer.vm.Machine
 import ru.antikiller.analyzer.vm.Program
 
 /**
- * Ищет в звонилке и инженерных меню коды вида `*#899#`, которые сравниваются со всем набранным номером.
+ * Ищет в «Телефоне» и инженерных меню коды вида `*#899#`, которые сравниваются со всем набранным номером.
  *
  * Сначала по списку строк находит классы с такими литералами, затем прогоняет их методы, как приёмники:
- * в одной звонилке бывают коды для телефонов разных производителей.
+ * в одной программе бывают коды для телефонов разных производителей.
  */
 internal class LiteralSearch(private val program: Program, private val budget: Budget) {
 
     private val dex = program.dex
 
     fun codes(): Map<String, Behaviour> {
-        val literals = LinkedHashSet<String>()
+        /** Код и класс, в котором он записан. */
+        val literals = LinkedHashMap<String, String>()
         val owners = LinkedHashSet<String>()
         dex.forEachDex { file ->
             if (budget.isOver) return@forEachDex
             val wanted = literals(file.stringSection)
-            if (wanted.isNotEmpty()) {
-                literals += wanted.values
-                owners += owners(file, wanted.keys)
+            if (wanted.isEmpty()) return@forEachDex
+            wanted.values.forEach { literals.putIfAbsent(it, "") }
+            for (definition in file.classes) {
+                if (budget.isOver) break
+                val used = literalsIn(definition, wanted)
+                if (used.isEmpty()) continue
+                owners += definition.type
+                used.filter { literals[it] == "" }.forEach { literals[it] = definition.type }
             }
         }
-        if (literals.isEmpty()) return emptyMap()
+        // Что делают стандартные коды, известно и так, а прогон «Телефона» ради них занимает минуту.
+        if (literals.keys.all { it in CodeCatalog.STANDARD }) return literals.mapValues { unknown(it.value) }
 
         val result = LinkedHashMap<String, Behaviour>()
         for (method in entries(owners)) {
@@ -46,7 +54,7 @@ internal class LiteralSearch(private val program: Program, private val budget: B
                 if (known == null || known.launches.isEmpty() && behaviour.launches.isNotEmpty()) result[code] = behaviour
             }
         }
-        for (literal in literals) result.getOrPut(literal) { UNKNOWN }
+        for ((literal, owner) in literals) result.getOrPut(literal) { unknown(owner) }
         return result
     }
 
@@ -59,14 +67,16 @@ internal class LiteralSearch(private val program: Program, private val budget: B
             .toMap()
     }
 
-    private fun owners(file: DexBackedDexFile, literals: Set<Int>): List<String> = file.classes.filter { definition ->
-        !budget.isOver && definition.methods.any { method ->
-            instructions(method).any { instruction ->
-                (instruction.opcode == Opcode.CONST_STRING || instruction.opcode == Opcode.CONST_STRING_JUMBO) &&
-                    ((instruction as ReferenceInstruction).reference as DexBackedStringReference).stringIndex in literals
+    private fun literalsIn(definition: DexBackedClassDef, literals: Map<Int, String>): Set<String> =
+        definition.methods.flatMapTo(LinkedHashSet()) { method ->
+            instructions(method).mapNotNull { instruction ->
+                if (instruction.opcode != Opcode.CONST_STRING && instruction.opcode != Opcode.CONST_STRING_JUMBO) return@mapNotNull null
+                literals[((instruction as ReferenceInstruction).reference as DexBackedStringReference).stringIndex]
             }
         }
-    }.map { it.type }
+
+    /** Что делает код, проследить не удалось, но класс, в котором он записан, известен. */
+    private fun unknown(owner: String) = UNKNOWN.copy(handler = owner.takeIf(Machine::isReadable))
 
     /** Методы, получающие строку: в классах с литералами и в классах, которые обращаются к ним напрямую. */
     private fun entries(owners: Set<String>): List<DexMethod> {

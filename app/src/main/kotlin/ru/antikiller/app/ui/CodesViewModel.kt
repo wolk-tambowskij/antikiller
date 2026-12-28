@@ -36,6 +36,8 @@ data class CodeRow(
     val description: String,
     /** Почему код может не сработать. */
     val state: String?,
+    /** Где код найден: класс или приложение. */
+    val source: String?,
     /** Описания в словаре нет, оно построено по программе. */
     val isAutomatic: Boolean,
 ) {
@@ -57,20 +59,28 @@ data class CodesContent(
     val scan: SavedScan?,
 )
 
+data class ShownRun(val number: String, val text: String)
+
 /** Предупреждение, на которое владелец ещё не ответил. */
 data class PendingHandover(val entry: CodeEntry, val way: HandoverWay, val warning: List<String>)
 
 class CodesViewModel(private val app: Application) : AndroidViewModel(app) {
     private val graph = app.graph
-    private val platform = AndroidHandover(app)
-    private val handover = CodeHandover(platform)
+    private val handover = CodeHandover(AndroidHandover(app, graph.codeRunner))
     private val configuration = MutableStateFlow<Configuration?>(null)
 
     /** Прочитан ли сохранённый результат: до этого «поиска ещё не было» говорить рано. */
     private val isLoaded = MutableStateFlow(false)
 
     val progress = graph.codes.progress
-    val hasDialer = platform.hasDialer
+    val hasPhoneApp = graph.codeRunner.hasPhoneApp
+
+    /** Последний выполненный код и что из этого вышло. */
+    val lastRun: StateFlow<ShownRun?> = combine(graph.codeRunner.last, configuration.filterNotNull()) { run, configuration ->
+        val texts = CodeTexts(app.createConfigurationContext(configuration))
+        run?.let { texts.outcome(it.outcome) }?.let { ShownRun(run.number, it) }
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), null)
+
     val isConnected: StateFlow<Boolean> = graph.connection.manager.state.map { it is ConnectionState.Connected }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
 
@@ -144,6 +154,7 @@ class CodesViewModel(private val app: Application) : AndroidViewModel(app) {
                 name = texts.name(entry),
                 description = texts.description(entry),
                 state = texts.state(entry),
+                source = texts.source(entry),
                 isAutomatic = entry.known == null,
             )
         }

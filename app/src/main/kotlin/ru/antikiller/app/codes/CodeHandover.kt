@@ -1,16 +1,17 @@
 package ru.antikiller.app.codes
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import ru.antikiller.analyzer.Risk
 import ru.antikiller.analyzer.codes.CodeEntry
 import java.util.concurrent.atomic.AtomicBoolean
 
-enum class HandoverWay { DIALER, CLIPBOARD }
+enum class HandoverWay {
+    /** Код выполняет приложение «Телефон», без кнопки вызова. */
+    RUN,
+    CLIPBOARD,
+}
 
 /**
  * Согласие владельца на одну передачу одного кода. Создаётся только кнопкой подтверждения в
@@ -37,20 +38,19 @@ enum class HandoverResult {
     /** Неизвестно, как набирать этот код. */
     NO_FORMAT,
 
-    /** Звонилки нет, или она не приняла код. */
-    NO_DIALER,
+    /** Приложения «Телефон» нет, или оно не приняло код. */
+    NO_PHONE_APP,
 }
 
 /**
  * Единственный путь, которым код покидает приложение. Запрет на рискованные коды стоит здесь, а не
- * в интерфейсе. Сам AntiKiller ничего не набирает: код лишь появляется в поле номера, исполняет его
- * звонилка по нажатию кнопки вызова.
+ * в интерфейсе.
  */
 class CodeHandover(private val platform: Platform) {
 
     interface Platform {
-        /** @return false, если открыть звонилку не удалось */
-        fun openDialer(number: String): Boolean
+        /** @return false, если передать код некому */
+        fun run(number: String): Boolean
         fun copy(text: String)
     }
 
@@ -58,7 +58,7 @@ class CodeHandover(private val platform: Platform) {
         val dial = entry.dial ?: return HandoverResult.NO_FORMAT
         if (needsConsent(entry) && consent?.use(entry, way) != true) return HandoverResult.CONSENT_NEEDED
         when (way) {
-            HandoverWay.DIALER -> if (!platform.openDialer(dial.text)) return HandoverResult.NO_DIALER
+            HandoverWay.RUN -> if (!platform.run(dial.text)) return HandoverResult.NO_PHONE_APP
             HandoverWay.CLIPBOARD -> platform.copy(dial.text)
         }
         return HandoverResult.DONE
@@ -69,22 +69,10 @@ class CodeHandover(private val platform: Platform) {
     }
 }
 
-class AndroidHandover(private val context: Context) : CodeHandover.Platform {
+class AndroidHandover(private val context: Context, private val runner: CodeRunner) : CodeHandover.Platform {
 
-    val hasDialer: Boolean get() = intent("*#06#").resolveActivity(context.packageManager) != null
-
-    override fun openDialer(number: String): Boolean = try {
-        context.startActivity(intent(number).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
-    }
+    override fun run(number: String): Boolean = runner.start(number)
 
     override fun copy(text: String) =
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
-
-    /** [Uri.fromParts] сам кодирует `#`: иначе всё после решётки потерялось бы. */
-    private fun intent(number: String) = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
 }

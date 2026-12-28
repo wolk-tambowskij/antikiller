@@ -46,8 +46,8 @@ internal data class Launch(
 )
 
 internal class Trace {
-    /** Коды, с которыми программа сравнила набранный. */
-    val compared = LinkedHashSet<String>()
+    /** Коды, с которыми программа сравнила набранный, и класс, где это произошло. */
+    val compared = LinkedHashMap<String, String?>()
     val choices = ArrayList<Choice>()
     val launches = LinkedHashSet<Launch>()
     val signals = LinkedHashSet<Signal>()

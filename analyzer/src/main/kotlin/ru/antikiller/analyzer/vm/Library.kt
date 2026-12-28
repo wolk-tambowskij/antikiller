@@ -275,7 +275,7 @@ internal class Library(private val machine: Machine) {
                 }
                 else -> null
             }
-            // Номер из звонилки очищают от пробелов и скобок; в кодах их нет.
+            // Набранный номер очищают от пробелов и скобок; в кодах их нет.
             "Landroid/telephony/PhoneNumberUtils;" -> if (name in NUMBER_CLEANERS) {
                 return unwrap(args[0]).takeIf { it is Text || it is Dialed }
             }
