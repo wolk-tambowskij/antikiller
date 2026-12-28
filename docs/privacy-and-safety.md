@@ -7,6 +7,8 @@
 - There is no analytics, advertising or crash reporting.
 - The code search reads the files of system apps. The result stays in the app's private directory and is
   never sent anywhere.
+- The history of stopped apps (who stopped what and when, 30 days) and the previous state of disabled apps
+  stay in the app's private directory.
 - The journal stays on the phone until you share it. It can contain names of installed apps.
 - The pairing key is stored in the app's private directory. It is excluded from cloud backup and from
   transfer to another phone.
@@ -16,9 +18,9 @@
 | Permission | Why |
 |---|---|
 | `INTERNET`, `ACCESS_NETWORK_STATE` | Connecting to adbd on the phone itself, waiting for Wi-Fi |
-| `POST_NOTIFICATIONS` | Entering the pairing code in a notification reply. Asked for on Android 13 and newer |
+| `POST_NOTIFICATIONS` | Entering the pairing code in a notification reply, the result of the check after a restart. Asked for on Android 13 and newer |
 | `FOREGROUND_SERVICE` | Looking for the pairing port while you are in settings |
-| `RECEIVE_BOOT_COMPLETED` | Restoring the connection after a restart, if you allowed it |
+| `RECEIVE_BOOT_COMPLETED` | Restoring the connection after a restart, if you allowed it, and a reminder to check disabled apps |
 | `WRITE_SECURE_SETTINGS` | Turning wireless debugging on. The app grants it to itself over ADB, only if you allowed restoring the connection |
 | `QUERY_ALL_PACKAGES` | Searching all system apps for codes and killers |
 
@@ -34,6 +36,10 @@ Shizuku adds its own permission for the connection between the two apps.
 - A code marked **Dangerous**, **Changes settings** or **Not verified** is neither run
   nor copied without a warning that you confirm each time. The ban is in `CodeHandover`, not only in the
   interface, and a unit test covers it.
+- Apps are disabled only for the current user and only with commands that can be undone. Removal is always
+  `pm uninstall -k --user`, the file in the system partition stays.
+- Packages the phone cannot work without are never disabled. The ban is in `PackageControl`, and tests cover it.
+- The process limit is reset only by a button, even if the firmware sets it again.
 - The previous value of every changed setting is saved and can be returned.
 
 ## What an ADB key gives

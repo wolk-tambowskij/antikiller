@@ -16,6 +16,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,9 +27,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ru.antikiller.app.R
 
-private enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int) {
+internal enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int) {
     CONNECTION(R.string.tab_connection, R.drawable.ic_link),
     CODES(R.string.tab_codes, R.drawable.ic_codes),
+    KILLERS(R.string.tab_killers, R.drawable.ic_killers),
     JOURNAL(R.string.tab_journal, R.drawable.ic_journal),
 }
 
@@ -36,6 +38,10 @@ private enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val i
 @Composable
 fun AntiKillerScreen(start: StartViewModel) {
     var chosen by rememberSaveable { mutableStateOf<Tab?>(null) }
+    LaunchedEffect(start.requested) {
+        chosen = start.requested ?: return@LaunchedEffect
+        start.request(null)
+    }
     val tab = chosen ?: if (start.opensCodes) Tab.CODES else Tab.CONNECTION
     BoxWithConstraints {
         val wide = maxWidth >= 600.dp
@@ -68,6 +74,7 @@ fun AntiKillerScreen(start: StartViewModel) {
                     when (tab) {
                         Tab.CONNECTION -> ConnectionScreen()
                         Tab.CODES -> CodesScreen()
+                        Tab.KILLERS -> KillersScreen()
                         Tab.JOURNAL -> JournalScreen()
                     }
                 }

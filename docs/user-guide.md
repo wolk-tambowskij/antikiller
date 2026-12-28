@@ -121,6 +121,45 @@ which is marked as such. If the purpose cannot be worked out, the app says so in
 **Codes of other firmware variants** shows codes that exist in the program but do nothing on this phone.
 Apps that could not be analysed are listed at the end with the reason.
 
+## Killers
+
+The **Killers** tab lists apps that stop other apps without your involvement. The search only reads. Each
+entry says what it is based on:
+
+- **the list of known killers** that comes with AntiKiller;
+- **the app's code**: it stops other apps after the screen turns off, on an alarm, or when sleep mode changes;
+- **the exit log** of Android: who stopped whom, how many times and when the last time was. The log is short,
+  so AntiKiller reads it on every start with a connection and keeps the last 30 days.
+
+Without a connection only the first two are visible, and nothing can be changed.
+
+| Group | Meaning |
+|---|---|
+| Known killers | Described in the list, with what is lost without them |
+| Suspicions | Found only by code or by the log. What will stop working is unknown, so disable one at a time |
+| Must not be disabled | System parts, the launcher, keyboard, Phone and SMS apps in use, and apps known to break the phone. There is no button for them |
+
+**Disable** first shows what will be lost. The app stays on the phone, and **Enable again** brings it back.
+Then restart the phone: AntiKiller offers it. After the restart a notification asks you to check the result.
+If you allowed restoring the connection, the check runs by itself.
+
+Two facts are shown separately. **Process: running** means Android has started the app; some apps are started
+even while disabled. **Service: working** and stops since the start mean it is still doing its job. If a disabled app
+has a process, **Remove for the user** is offered. The file stays in the system partition, and **Enable
+again** returns it. If the service is not working, removal is optional.
+
+**DuraSpeed** works inside the system, and its app is only a screen with a switch. AntiKiller turns the
+mechanism off first and disables the app only when the phone confirms it. If the commands do not help, it asks you to
+open DuraSpeed, turn the switch off and come back.
+
+**Background process limit.** Some firmware sets a limit the settings do not show: they say “Standard limit”
+for any value above 4. The card shows the real value, and **Reset the limit** returns the factory one. If the limit
+comes back after a restart, a notification with the same button appears. AntiKiller never resets it by itself.
+
+A firmware update can bring disabled apps back. AntiKiller compares the state on every start and tells you: the
+result is at the top of the tab. If you enabled such an app yourself, press **Keep enabled** and the reminder
+goes away. Everything you disabled stays in the list, even when the log no longer mentions it.
+
 ## Journal
 
 The **Journal** tab keeps the last 300 entries: commands with exit code, output and time, and

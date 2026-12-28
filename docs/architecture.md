@@ -131,6 +131,47 @@ and the focused window is compared before and after. Half a second between the t
 remembers the first number in a background task. The Phone app is excluded from recent apps. The shell cannot send `SECRET_CODE` broadcasts itself:
 they are protected since Android 13.
 
+## Killers
+
+| Part | Where | What it does |
+|---|---|---|
+| `KillerBase` | `:analyzer` | Known killers and packages that must never be disabled, from `killers/base.json` |
+| `KillScan` | `:analyzer` | Follows calls from services, receivers, alarms and jobs to methods that stop other apps |
+| `KillReader` | `:adb` | Who stopped whom: `dumpsys activity exit-info`, or `logcat` on Android 8–10 |
+| `ProcessLimitControl` | `:adb` | Reads and resets the background process limit |
+| `KillerCatalog` | `:app` | Merges all sources and keeps the basis of every finding |
+| `PackageControl`, `SwitchControl`, `DisableSteps` | `:app` | Disabling and returning, step by step, with a check after each |
+| `KillerCenter` | `:app` | Runs reads and changes one at a time and publishes the state |
+| `KillerWatch` | `:app` | Checks after a restart and shows notifications |
+
+**Code.** One call is not enough: an engineering app that stops a package from a button is not a killer.
+`KillScan` needs both a stop call and a trigger that works without the owner. Screens are not
+followed. Only system apps with the permissions to stop others are read.
+
+**Exit log.** The source is chosen by the answer of the phone, not by the Android version. Android 11 prints one field
+per line, later versions several. Numbers may be in the digits of the phone's language. Before Android 13
+the log names the initiator only by its process ID, so the ID is matched with `am_proc_start` events and `ps`, and only for
+events after the last start. Closing from the launcher, settings or by the app itself is not counted.
+DuraSpeed appears as `system`. Two or more apps stopped 8–17 seconds after the screen turns off are attributed to
+it if it is present on the phone.
+
+**What cannot be disabled.** `PackageControl` is the only way to disable a package. It refuses packages from
+the protected list, packages of level C, and apps in use: launcher, keyboards, Phone, SMS, WebView, installer,
+and AntiKiller. It also needs a `DisableConsent`, which is created by the confirmation button, fits one package and one
+action, and works once.
+
+**Every change** is followed by reading the state, and only that decides the result. If the connection breaks,
+the command is not repeated. The previous state is saved before the first change.
+
+**DuraSpeed.** The steps are data in `base.json`: save the output, write settings, send commands, check.
+The package is disabled only if the service reports that it is off, or if the service is absent and the owner confirms
+the switch is off. Returning goes in the opposite order.
+
+**Process limit.** `am` has no command for it. `ProcessLimitReset` is a small program inside the APK that the shell
+starts with `app_process`. It calls `setProcessLimit(-1)`, the same as “Standard limit” in the settings. The method is
+found by name through reflection: numbers of binder calls differ between firmware versions. Success is judged
+by `dumpsys activity settings`.
+
 ## Firmware-specific data
 
 Everything about a particular firmware is in JSON files in `app/src/main/assets`, not in code. Texts
@@ -140,6 +181,7 @@ in these files exist in both languages, and a unit test checks that.
 |---|---|
 | `firmware_hints.json` | Advice for firmware that restricts the shell user |
 | `codes/dictionary.json` | Names, descriptions, risks and warnings for known codes. The key is package and code; `*` means any phone. `versionCode` is the version of the app the entry was checked for |
+| `killers/base.json` | Known killers: what they do, level, what is lost, how to turn off a mechanism that lives apart from its app, names used in the log. Also the list of packages that must not be disabled |
 | `codes/formats.json` | How to dial a code, by the action of its receiver. `isConfirmed: false` marks a format that was not checked on a phone |
 
 ## Launcher icon

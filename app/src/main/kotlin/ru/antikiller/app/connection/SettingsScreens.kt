@@ -3,6 +3,7 @@ package ru.antikiller.app.connection
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 
@@ -14,6 +15,22 @@ object SettingsScreens {
 
     /** «Для разработчиков» с подсвеченной строкой «Отладка по Wi-Fi», если прошивка это умеет. */
     fun wirelessDebugging(context: Context) = open(context, developerOptions(highlight = "toggle_adb_wireless"))
+
+    /** «Для разработчиков» с подсвеченной строкой «Лимит фоновых процессов». */
+    fun processLimit(context: Context) = open(context, developerOptions(highlight = "app_process_limit"))
+
+    fun app(context: Context, packageName: String) =
+        open(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
+    /** Собственный экран приложения. @return false, если открыть его нельзя */
+    fun own(context: Context, action: String): Boolean = try {
+        context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
 
     fun notifications(context: Context) = open(
         context,

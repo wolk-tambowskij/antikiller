@@ -5,7 +5,6 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Base64
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +20,6 @@ import kotlinx.coroutines.withContext
 import ru.antikiller.adb.shell.ShellCommand
 import ru.antikiller.adb.shell.ShellException
 import ru.antikiller.adb.shell.ShellExecutor
-import ru.antikiller.adb.shell.shellQuote
 import ru.antikiller.analyzer.apk.ApkArchive
 import ru.antikiller.analyzer.apk.ApkFormatException
 import ru.antikiller.analyzer.apk.AppManifest
@@ -35,6 +33,7 @@ import ru.antikiller.analyzer.codes.PackageProblem
 import ru.antikiller.analyzer.codes.PackageReport
 import ru.antikiller.analyzer.codes.ProblemKind
 import ru.antikiller.analyzer.codes.ReceiverTable
+import ru.antikiller.app.ApkCopies
 import ru.antikiller.app.BuildConfig
 import java.io.File
 import java.io.IOException
@@ -58,6 +57,7 @@ class CodeScanner(
         File(context.filesDir, "codes.json"),
         key = "${Build.FINGERPRINT}|${BuildConfig.VERSION_NAME}|${BuildConfig.VERSION_CODE}",
     )
+    private val copies = ApkCopies(File(context.cacheDir, "apk"))
     private var job: Job? = null
 
     private val mutableProgress = MutableStateFlow<ScanProgress?>(null)
@@ -181,21 +181,11 @@ class CodeScanner(
         shell: ShellExecutor,
         isCancelled: () -> Boolean,
     ): PackageReport? {
-        val directory = File(context.cacheDir, "apk").apply { deleteRecursively(); mkdirs() }
         return try {
-            val copies = files.mapIndexed { index, file -> File(directory, "$index.apk").also { copy(file, it, shell) } }
-            analyze(copies, device, isCancelled) { ArscResources(it) }
+            copies.use(files, shell) { analyze(it, device, isCancelled) { apk -> ArscResources(apk) } }
         } catch (_: IOException) {
             null
-        } finally {
-            directory.deleteRecursively()
         }
-    }
-
-    private suspend fun copy(from: File, to: File, shell: ShellExecutor) = to.outputStream().buffered().use { output ->
-        val command = ShellCommand.read("base64 ${shellQuote(from.path)}", COPY_TIMEOUT)
-        val result = shell.stream(command) { line -> output.write(Base64.decode(line, Base64.DEFAULT)) }
-        if (result.exitCode != 0) throw IOException("cannot read $from: ${result.stderr.take(200)}")
     }
 
     /** Приложения, которые разобрать не удалось: система всё равно знает коды из их манифестов. */
@@ -203,7 +193,7 @@ class CodeScanner(
         if (reports.none { it.problem?.kind == ProblemKind.UNREADABLE }) return
         val table = ReceiverTable()
         try {
-            shell.stream(ShellCommand.read("dumpsys package -f r receiver", COPY_TIMEOUT), table::add)
+            shell.stream(ShellCommand.read("dumpsys package -f r receiver", DUMP_TIMEOUT), table::add)
         } catch (_: ShellException) {
             return
         }
@@ -233,7 +223,7 @@ class CodeScanner(
     }
 
     private companion object {
-        val COPY_TIMEOUT = 5.minutes
+        val DUMP_TIMEOUT = 5.minutes
 
         /** Разобранные классы занимают в несколько раз больше места, чем файл, поэтому доля памяти небольшая. */
         val LIMITS = AnalyzerLimits(

@@ -1,0 +1,393 @@
+package ru.antikiller.app.ui
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import ru.antikiller.adb.system.ProcessLimit
+import ru.antikiller.analyzer.killers.DisableLevel
+import ru.antikiller.app.R
+import ru.antikiller.app.connection.SettingsScreens
+import ru.antikiller.app.killers.CheckVerdict
+import ru.antikiller.app.killers.DisableWay
+import ru.antikiller.app.killers.KillerOutcome
+import ru.antikiller.app.killers.KillerWork
+import ru.antikiller.app.killers.PackageState
+import ru.antikiller.app.killers.SwitchState
+import java.text.DateFormat
+
+@Composable
+fun KillersScreen(model: KillersViewModel = viewModel()) {
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(configuration) { model.onConfiguration(configuration) }
+
+    val content by model.content.collectAsStateWithLifecycle()
+    val work by model.work.collectAsStateWithLifecycle()
+    val connection by model.connection.collectAsStateWithLifecycle()
+    val pending by model.pending.collectAsStateWithLifecycle()
+    val outcome by model.outcome.collectAsStateWithLifecycle()
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    var asksReboot by rememberSaveable { mutableStateOf(false) }
+
+    val shown = content ?: return
+    val connected = connection != null
+    // Пока идёт одно действие, начинать другое нельзя. Простое чтение ничему не мешает.
+    val canChange = connected && work !is KillerWork.Changing && work !is KillerWork.Scanning
+
+    val item: @Composable (KillerRow) -> Unit = { row ->
+        KillerItem(
+            row,
+            isExpanded = expanded == row.packageName,
+            canChange = canChange,
+            isRoot = connection?.isRoot == true,
+            onToggle = { expanded = row.packageName.takeIf { it != expanded } },
+            onDisable = { way -> model.askToDisable(row, way) },
+            onEnable = { model.enable(row.packageName) },
+            onKeep = { model.keepEnabled(row.packageName) },
+            onProperty = model::setProperty,
+        )
+        HorizontalDivider()
+    }
+
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(Modifier.widthIn(max = 840.dp).fillMaxSize().testTag("killers")) {
+            item(key = "status") { StatusCard(shown, work, connected, onScan = model::scan, onCancel = model::cancelScan) }
+            if (shown.status.isRebootNeeded) item(key = "reboot") { RebootCard(connected) { asksReboot = true } }
+            if (shown.status.readMillis != null) item(key = "limit") {
+                LimitCard(shown.status.limit, shown.isLimitBack, canChange, onReset = model::resetLimit)
+            }
+            group("known", shown.known, R.string.killers_known, null, item)
+            group("suspicions", shown.suspicions, R.string.killers_suspicions, R.string.killers_suspicions_text, item)
+            group("untouchable", shown.untouchable, R.string.killers_untouchable, R.string.killers_untouchable_text, item)
+            if (shown.otherKills.isNotEmpty()) item(key = "other") {
+                GroupTitle(stringResource(R.string.kills_other), stringResource(R.string.kills_other_text))
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    shown.otherKills.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+            item(key = "end") { Spacer(Modifier.height(16.dp).testTag("killers-end")) }
+        }
+    }
+    pending?.let { DisableDialog(it, onConfirm = model::confirm, onDismiss = model::dismiss) }
+    if (asksReboot) {
+        ConfirmDialog(
+            stringResource(R.string.reboot_title), stringResource(R.string.reboot_text), stringResource(R.string.reboot_now),
+            onConfirm = model::reboot, onDismiss = { asksReboot = false },
+        )
+    }
+    outcome?.let { OutcomeDialog(it, shown, model) }
+}
+
+private fun LazyListScope.group(key: String, rows: List<KillerRow>, title: Int, text: Int?, item: @Composable (KillerRow) -> Unit) {
+    if (rows.isEmpty()) return
+    item(key = "group:$key") { GroupTitle(stringResource(title), text?.let { stringResource(it) }) }
+    items(rows, key = { it.packageName }) { item(it) }
+}
+
+@Composable
+private fun StatusCard(content: KillersContent, work: KillerWork?, connected: Boolean, onScan: () -> Unit, onCancel: () -> Unit) {
+    val status = content.status
+    Section(stringResource(R.string.killers_title), Modifier.padding(16.dp)) {
+        if (work is KillerWork.Scanning) {
+            val progress = work.progress
+            Text(stringResource(R.string.codes_scanning, progress.done, progress.total))
+            LinearProgressIndicator(
+                progress = { if (progress.total == 0) 0f else progress.done.toFloat() / progress.total },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Small(progress.packageName)
+            OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+            return@Section
+        }
+        if (work != null) {
+            Text(stringResource(if (work is KillerWork.Reading) R.string.killers_reading else R.string.killers_changing))
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            return@Section
+        }
+        val isScanned = status.code.isComplete
+        val count = content.known.size + content.suspicions.size
+        Text(
+            when {
+                !isScanned -> stringResource(R.string.killers_intro)
+                count == 0 -> stringResource(R.string.killers_none)
+                else -> stringResource(R.string.killers_found, content.known.size, content.suspicions.size)
+            },
+        )
+        if (status.isFirmwareNew) Text(stringResource(R.string.watch_firmware), color = MaterialTheme.colorScheme.primary)
+        status.readMillis?.let { Small(stringResource(R.string.killers_read, DateUtils.formatSameDayTime(it, System.currentTimeMillis(), DateFormat.MEDIUM, DateFormat.SHORT).toString())) }
+        content.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (status.isAllOff) Text(stringResource(R.string.killers_all_off), color = MaterialTheme.colorScheme.primary)
+        if (!connected && status.isCheckAwaited) Text(stringResource(R.string.killers_check_awaited), color = MaterialTheme.colorScheme.primary)
+        else if (!connected) Small(stringResource(R.string.killers_not_connected))
+        if (status.hasProfiles) Small(stringResource(R.string.killers_profiles))
+        Button(onClick = onScan) { Text(stringResource(if (isScanned) R.string.codes_rescan else R.string.killers_scan)) }
+    }
+}
+
+@Composable
+private fun RebootCard(connected: Boolean, onReboot: () -> Unit) {
+    Section(stringResource(R.string.reboot_card_title), Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Text(stringResource(R.string.reboot_card_text))
+        if (connected) Button(onClick = onReboot) { Text(stringResource(R.string.reboot_now)) }
+        else Small(stringResource(R.string.reboot_by_hand))
+    }
+}
+
+@Composable
+private fun LimitCard(limit: ProcessLimit?, isBack: Boolean, canChange: Boolean, onReset: () -> Unit) {
+    val padding = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)
+    val override = limit?.override
+    if (override == null) {
+        Box(padding.padding(horizontal = 16.dp)) {
+            Small(if (limit == null) stringResource(R.string.limit_unknown) else stringResource(R.string.limit_none, limit.current))
+        }
+        return
+    }
+    val container = if (limit.isHidden) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer
+    Section(stringResource(if (limit.isHidden) R.string.limit_hidden_title else R.string.limit_visible_title, override), padding, container) {
+        Text(stringResource(if (limit.isHidden) R.string.limit_hidden_text else R.string.limit_visible_text))
+        if (isBack) Text(stringResource(R.string.limit_back))
+        Button(onClick = onReset, enabled = canChange) { Text(stringResource(R.string.limit_reset)) }
+    }
+}
+
+@Composable
+private fun KillerItem(
+    row: KillerRow,
+    isExpanded: Boolean,
+    canChange: Boolean,
+    isRoot: Boolean,
+    onToggle: () -> Unit,
+    onDisable: (DisableWay) -> Unit,
+    onEnable: () -> Unit,
+    onKeep: () -> Unit,
+    onProperty: (String, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxWidth()
+            .clickable(onClickLabel = stringResource(if (isExpanded) R.string.action_collapse else R.string.action_expand), onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("killer:${row.packageName}"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(row.name, style = MaterialTheme.typography.titleMedium)
+            StateBadge(row)
+        }
+        if (row.name != row.packageName) Small(row.packageName)
+        Text(
+            row.does,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = if (isExpanded) Int.MAX_VALUE else 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        row.verdict?.let { verdict ->
+            val isBad = verdict == CheckVerdict.CAME_BACK || verdict == CheckVerdict.STILL_WORKS || verdict == CheckVerdict.SWITCH_IS_ON
+            Text(
+                stringResource(verdict.textRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isBad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+        }
+        row.kills?.let { Small(it) }
+        if (!isExpanded) return@Column
+
+        if (row.facts.isNotEmpty()) Text(row.facts.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+        row.code?.let { Small(it) }
+        Small(row.basis)
+        row.phones?.let { Small(stringResource(R.string.killer_phones, it)) }
+        if (!row.entry.isProtected) {
+            Text(stringResource(row.entry.level.labelRes), style = MaterialTheme.typography.bodyMedium)
+            Text(row.loss, style = MaterialTheme.typography.bodyMedium)
+        } else if (row.entry.level == DisableLevel.KEEP) {
+            Text(row.loss, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (row.entry.signature?.verified == false) Small(stringResource(R.string.killer_not_verified))
+        row.properties.forEach { property ->
+            if (isRoot) SwitchRow(property.title, property.name, property.isOn) { onProperty(property.name, it) }
+            else Small(stringResource(if (property.isOn) R.string.property_on else R.string.property_off, property.title, property.name))
+        }
+        if (row.properties.isNotEmpty() && !isRoot) Small(stringResource(R.string.property_needs_root))
+        if (row.canRemove) Small(stringResource(R.string.remove_text))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (row.canDisable) {
+                FilledTonalButton(onClick = { onDisable(DisableWay.DISABLE) }, enabled = canChange) {
+                    Text(stringResource(if (row.entry.state == PackageState.ENABLED) R.string.killer_disable else R.string.killer_stop_switch))
+                }
+            }
+            if (row.canRemove) {
+                FilledTonalButton(onClick = { onDisable(DisableWay.REMOVE) }, enabled = canChange) { Text(stringResource(R.string.killer_remove)) }
+            }
+            if (row.canEnable) {
+                OutlinedButton(onClick = onEnable, enabled = canChange) { Text(stringResource(R.string.killer_enable)) }
+            }
+            if (row.verdict == CheckVerdict.CAME_BACK) OutlinedButton(onClick = onKeep) { Text(stringResource(R.string.killer_keep)) }
+            if (row.entry.state != PackageState.REMOVED) {
+                OutlinedButton(onClick = { SettingsScreens.app(context, row.packageName) }) { Text(stringResource(R.string.killer_settings)) }
+            }
+        }
+        if (!canChange && (row.canDisable || row.canEnable)) Small(stringResource(R.string.killers_connect_to_change))
+    }
+}
+
+@Composable
+private fun StateBadge(row: KillerRow) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when {
+        row.entry.state != PackageState.ENABLED -> colors.secondaryContainer to colors.onSecondaryContainer
+        row.entry.isProtected -> colors.surfaceContainerHighest to colors.onSurface
+        row.entry.level == DisableLevel.RECOMMENDED -> colors.errorContainer to colors.onErrorContainer
+        else -> cautionColors()
+    }
+    Badge(stringResource(row.entry.state.labelRes), container, content)
+}
+
+/** Что пропадёт и как вернуть. Для незнакомого приложения нужна ещё и отдельная отметка. */
+@Composable
+private fun DisableDialog(pending: PendingDisable, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val row = pending.row
+    var understood by remember(pending) { mutableStateOf(!row.needsWarning) }
+    val isRemoval = pending.way == DisableWay.REMOVE
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("disable"),
+        title = { Text(stringResource(if (isRemoval) R.string.remove_title else R.string.disable_title, row.name)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(row.loss)
+                if (row.entry.signature?.verified != true) Text(stringResource(R.string.killer_not_verified))
+                Text(stringResource(if (isRemoval) R.string.remove_text else R.string.disable_reversible))
+                if (row.needsWarning) UnderstoodRow(understood) { understood = it }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = understood) {
+                Text(stringResource(if (isRemoval) R.string.killer_remove else R.string.killer_disable))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+/** Итог действия. Там, где нужен следующий шаг владельца, вторая кнопка ведёт к нему. */
+@Composable
+private fun OutcomeDialog(outcome: KillerOutcome, content: KillersContent, model: KillersViewModel) {
+    val context = LocalContext.current
+    fun name(packageName: String) = content.find(packageName)?.name ?: packageName
+    val close = model::outcomeShown
+
+    @Composable
+    fun dialog(title: String, text: String, action: String? = null, dismiss: String? = null, onAction: () -> Unit = {}) = AlertDialog(
+        onDismissRequest = close,
+        modifier = Modifier.testTag("outcome"),
+        title = { Text(title) },
+        text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            TextButton(onClick = { close(); onAction() }) { Text(action ?: stringResource(R.string.action_ok)) }
+        },
+        dismissButton = if (action == null) null else {
+            { TextButton(onClick = close) { Text(dismiss ?: stringResource(R.string.action_cancel)) } }
+        },
+    )
+
+    when (outcome) {
+        is KillerOutcome.Changed -> dialog(
+            stringResource(
+                when (outcome.state) {
+                    PackageState.ENABLED -> R.string.enabled_title
+                    PackageState.REMOVED -> R.string.removed_title
+                    else -> R.string.disabled_title
+                },
+                name(outcome.packageName),
+            ),
+            listOfNotNull(
+                stringResource(R.string.switch_not_restored).takeIf { !outcome.isSwitchRestored },
+                stringResource(if (outcome.state == PackageState.ENABLED) R.string.enabled_text else R.string.disabled_text),
+            ).joinToString("\n\n"),
+            stringResource(R.string.reboot_now), stringResource(R.string.reboot_later), model::reboot,
+        )
+        is KillerOutcome.NotChanged -> dialog(
+            stringResource(R.string.not_changed_title), stringResource(R.string.not_changed_text, name(outcome.packageName), outcome.answer.ifEmpty { "–" }),
+        )
+        is KillerOutcome.SwitchNeeded -> SwitchDialog(outcome, content, model)
+        is KillerOutcome.Forbidden -> dialog(name(outcome.packageName), stringResource(R.string.forbidden_text))
+        is KillerOutcome.LimitGone -> dialog(stringResource(R.string.limit_gone_title), stringResource(R.string.limit_gone, outcome.limit.current))
+        is KillerOutcome.LimitStays -> dialog(
+            stringResource(R.string.limit_stays_title), stringResource(R.string.limit_stays, outcome.answer.ifEmpty { "–" }),
+            stringResource(R.string.action_open_settings),
+        ) { SettingsScreens.processLimit(context) }
+        is KillerOutcome.PropertyNotChanged -> dialog(stringResource(R.string.not_changed_title), stringResource(R.string.property_not_changed, outcome.name))
+        KillerOutcome.NoConnection -> dialog(stringResource(R.string.no_connection_title), stringResource(R.string.no_connection_text))
+        is KillerOutcome.NotRebooted -> dialog(stringResource(R.string.not_changed_title), stringResource(R.string.not_rebooted_text, outcome.answer.ifEmpty { "–" }))
+        KillerOutcome.NoSpace -> dialog(stringResource(R.string.not_changed_title), stringResource(R.string.no_space_text))
+    }
+}
+
+/** Механизм не выключился командой: это делает владелец на его экране, а мы потом проверяем. */
+@Composable
+private fun SwitchDialog(outcome: KillerOutcome.SwitchNeeded, content: KillersContent, model: KillersViewModel) {
+    val context = LocalContext.current
+    val row = content.find(outcome.packageName)
+    val name = row?.name ?: outcome.packageName
+    AlertDialog(
+        onDismissRequest = model::outcomeShown,
+        modifier = Modifier.testTag("switch"),
+        title = { Text(stringResource(R.string.switch_title, name)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(if (outcome.state == SwitchState.ON) R.string.switch_is_on else R.string.switch_unknown, name))
+                Text(stringResource(R.string.switch_steps, name))
+                OutlinedButton(
+                    onClick = {
+                        val opened = row?.entry?.signature?.screens.orEmpty().any { SettingsScreens.own(context, it) }
+                        if (!opened) SettingsScreens.app(context, outcome.packageName)
+                    },
+                ) { Text(stringResource(R.string.switch_open, name)) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { model.outcomeShown(); model.switchedOff(outcome.packageName, outcome.way) }) { Text(stringResource(R.string.switch_done)) }
+        },
+        dismissButton = { TextButton(onClick = model::outcomeShown) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}

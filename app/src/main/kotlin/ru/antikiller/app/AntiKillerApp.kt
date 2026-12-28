@@ -5,6 +5,10 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import ru.antikiller.adb.connect.ConnectionState
 import ru.antikiller.adb.journal.CommandJournal
 import ru.antikiller.adb.key.StrictKeyStore
@@ -14,6 +18,8 @@ import ru.antikiller.app.codes.CodeBook
 import ru.antikiller.app.codes.CodeRunner
 import ru.antikiller.app.codes.CodeScanner
 import ru.antikiller.app.connection.ConnectionController
+import ru.antikiller.app.killers.KillerCenter
+import ru.antikiller.app.killers.KillerWatch
 import java.io.File
 
 class AntiKillerApp : Application() {
@@ -40,7 +46,17 @@ class AppGraph(app: Application) {
     val codeBook = CodeBook(app)
     val codeRunner = CodeRunner(app, scope, ::readyShell)
 
-    /** Готовое подключение. Само подключаться ради кодов приложение не должно. */
+    val killers = KillerCenter(app, scope, ::readyShell)
+    val killerWatch = KillerWatch(app, killers)
+
+    init {
+        // Журналы завершений короткие: читаем их при каждом подключении.
+        scope.launch {
+            connection.manager.state.map { it is ConnectionState.Connected }.distinctUntilChanged().filter { it }.collect { killers.refresh() }
+        }
+    }
+
+    /** Готовое подключение. Само подключаться ради кодов и киллеров приложение не должно. */
     private fun readyShell(): ShellExecutor? = connection.manager.takeIf { it.state.value is ConnectionState.Connected }
 }
 

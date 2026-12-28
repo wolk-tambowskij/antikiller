@@ -1,0 +1,362 @@
+package ru.antikiller.app.killers
+
+import android.content.Context
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
+import android.os.UserManager
+import android.provider.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import ru.antikiller.adb.connect.currentUser
+import ru.antikiller.adb.shell.ShellException
+import ru.antikiller.adb.shell.ShellExecutor
+import ru.antikiller.adb.system.KillReader
+import ru.antikiller.adb.system.LimitReset
+import ru.antikiller.adb.system.ProcessLimit
+import ru.antikiller.adb.system.ProcessLimitControl
+import ru.antikiller.adb.system.getProperty
+import ru.antikiller.adb.system.putProperty
+import ru.antikiller.analyzer.killers.KillerBase
+import ru.antikiller.app.shell.ProcessLimitReset
+import java.io.File
+import java.io.IOException
+
+/** Всё, что известно о киллерах сейчас. */
+data class KillerStatus(
+    val report: KillerReport,
+    /** Когда телефон читали через подключение; `null`: пока нет. */
+    val readMillis: Long?,
+    /** `null`, если не читали или прошивка его не показывает. */
+    val limit: ProcessLimit?,
+    /** Проверка отключённых приложений. */
+    val checks: Map<String, PackageCheck>,
+    /** Свойства, которыми управляются киллеры: имя → значение. */
+    val properties: Map<String, String?>,
+    val code: SavedKillCode,
+    /** Изменения вступят в силу только после перезагрузки. */
+    val isRebootNeeded: Boolean,
+    /** Телефон перезагружен, но подключения для проверки ещё не было. */
+    val isCheckAwaited: Boolean,
+    /** На телефоне есть рабочий профиль или другие пользователи: на них отключение не действует. */
+    val hasProfiles: Boolean,
+    /** Прошивка обновилась с прошлой проверки. */
+    val isFirmwareNew: Boolean,
+) {
+    val cameBack get() = checks.values.filter { it.verdict == CheckVerdict.CAME_BACK }.map { it.packageName }
+    val stillWorking get() =
+        checks.values.filter { it.verdict == CheckVerdict.STILL_WORKS || it.verdict == CheckVerdict.SWITCH_IS_ON }.map { it.packageName }
+
+    /** Отключённое есть, и после перезагрузки оно не вернулось и не работает. */
+    val isAllOff get() = checks.isNotEmpty() && checks.values.all { it.verdict == CheckVerdict.OFF || it.verdict == CheckVerdict.IDLE_PROCESS }
+}
+
+sealed interface KillerWork {
+    data object Reading : KillerWork
+    data class Scanning(val progress: KillScanProgress) : KillerWork
+    data object Changing : KillerWork
+}
+
+/** Чем закончилось действие, которое попросил владелец. */
+sealed interface KillerOutcome {
+    data class Changed(val packageName: String, val state: PackageState, val isSwitchRestored: Boolean = true) : KillerOutcome
+    data class NotChanged(val packageName: String, val answer: String) : KillerOutcome
+    data class SwitchNeeded(val packageName: String, val way: DisableWay, val state: SwitchState) : KillerOutcome
+    data class Forbidden(val packageName: String) : KillerOutcome
+    data class LimitGone(val limit: ProcessLimit) : KillerOutcome
+    data class LimitStays(val limit: ProcessLimit?, val answer: String) : KillerOutcome
+    data class PropertyNotChanged(val name: String) : KillerOutcome
+
+    /** Связи нет, или она оборвалась раньше, чем стало ясно, что получилось. */
+    data object NoConnection : KillerOutcome
+
+    /** Телефон не перезагружается командой. */
+    data class NotRebooted(val answer: String) : KillerOutcome
+
+    /** Память телефона заполнена: без записи о прежнем состоянии менять ничего нельзя. */
+    data object NoSpace : KillerOutcome
+}
+
+/**
+ * Собирает сведения о киллерах и выполняет то, что просит владелец. Само приложение только читает:
+ * меняют что-либо лишь функции, которые вызывает кнопка.
+ */
+class KillerCenter(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val shell: () -> ShellExecutor?,
+) {
+    /** Не читается с диска, пока не понадобится: приложение запускается и ради уведомлений. */
+    val base: KillerBase by lazy {
+        KillerBase.parse(context.assets.open("killers/base.json").bufferedReader().use { it.readText() })
+    }
+    private val scanner = KillCodeScanner(context)
+    private val memory = SavedValue(File(context.filesDir, "killers/state.json"), KillerMemory.serializer(), KillerMemory())
+    private val history = SavedValue(File(context.filesDir, "killers/history.json"), KillHistory.serializer(), KillHistory())
+    private val protection by lazy { Protection(base) { PhoneApps(context).inUse() } }
+
+    /** Чтение и изменения идут по одному. */
+    private val turn = Mutex()
+
+    @Volatile
+    private var isFirmwareNew = false
+    private var reading: Deferred<Boolean>? = null
+    private var scanning: Deferred<Unit>? = null
+
+    private val mutableStatus = MutableStateFlow<KillerStatus?>(null)
+
+    /** `null`: ещё не прочитано даже то, что видно без подключения. */
+    val status: StateFlow<KillerStatus?> = mutableStatus
+
+    private val mutableWork = MutableStateFlow<KillerWork?>(null)
+    val work: StateFlow<KillerWork?> = mutableWork
+
+    private val mutableOutcome = MutableStateFlow<KillerOutcome?>(null)
+    val outcome: StateFlow<KillerOutcome?> = mutableOutcome
+
+    /** Владелец увидел итог. */
+    fun outcomeShown() {
+        mutableOutcome.value = null
+    }
+
+    /** Показывает то, что известно без подключения. */
+    suspend fun load() = withContext(Dispatchers.IO) {
+        if (mutableStatus.value == null) turn.withLock { if (mutableStatus.value == null) publish(describe()) }
+    }
+
+    /** Читает телефон. Второй вызов во время чтения ждёт того же результата. @return получилось ли */
+    @Synchronized
+    fun refresh(): Deferred<Boolean> {
+        reading?.takeIf { it.isActive }?.let { return it }
+        return scope.async(Dispatchers.IO) {
+            turn.withLock {
+                val shell = shell()
+                try {
+                    if (shell != null) working(KillerWork.Reading) { read(shell) } else publish(describe())
+                    shell != null
+                } catch (_: ShellException) {
+                    // Подробности в журнале, на экране остаётся прежнее.
+                    if (mutableStatus.value == null) publish(describe())
+                    false
+                }
+            }
+        }.also { reading = it }
+    }
+
+    /** При каждом возвращении в приложение: прошивка могла вернуть отключённое. */
+    fun refreshIfOld() {
+        val last = mutableStatus.value?.readMillis ?: 0
+        if (shell() != null && System.currentTimeMillis() - last > FRESH_MILLIS) refresh()
+    }
+
+    /** Полный поиск: код системных приложений и всё, что читает [refresh]. */
+    @Synchronized
+    fun scan() {
+        if (scanning?.isActive == true) return
+        scanning = scope.async(Dispatchers.IO) {
+            turn.withLock {
+                working(KillerWork.Scanning(KillScanProgress(0, 0, ""))) {
+                    scanner.scan(shell()) { mutableWork.value = KillerWork.Scanning(it) }
+                }
+            }
+            refresh().await()
+        }
+    }
+
+    @Synchronized
+    fun cancelScan() {
+        scanning?.cancel()
+    }
+
+    fun disable(packageName: String, way: DisableWay, consent: DisableConsent, isSwitchedOffByOwner: Boolean = false) = change { shell, user ->
+        // Запрет стоит и глубже, но тогда сначала сохранялось бы состояние, которое никто не изменит.
+        if (protection.isProtected(packageName)) return@change KillerOutcome.Forbidden(packageName)
+        val signature = base.find(packageName)
+        val steps = steps(shell, user)
+        if (packageName !in memory.value.originals) {
+            val original = steps.original(packageName, signature, System.currentTimeMillis())
+            memory.update { it.remember(packageName, original) }
+        }
+        when (val result = steps.disable(packageName, signature, way, consent, isSwitchedOffByOwner)) {
+            is DisableResult.SwitchNeeded -> KillerOutcome.SwitchNeeded(packageName, way, result.state)
+            is DisableResult.Changed -> outcomeOf(packageName, result.change).also { outcome ->
+                if (outcome is KillerOutcome.Changed) memory.update { it.disabled(packageName, bootCount()) }
+            }
+        }
+    }
+
+    fun enable(packageName: String) = change { shell, user ->
+        val result = steps(shell, user).enable(packageName, base.find(packageName), memory.value.originals[packageName])
+        when (val outcome = outcomeOf(packageName, result.change)) {
+            is KillerOutcome.Changed -> {
+                memory.update { it.enabled(packageName, bootCount()) }
+                outcome.copy(isSwitchRestored = result.isSwitchRestored)
+            }
+            else -> outcome
+        }
+    }
+
+    /** Отключённое снова включено, и владельца это устраивает: больше об этом не напоминаем. */
+    fun keepEnabled(packageName: String) {
+        scope.launch(Dispatchers.IO) {
+            turn.withLock {
+                try {
+                    memory.update { it.forgotten(packageName) }
+                } catch (_: IOException) {
+                    return@withLock mutableOutcome.emit(KillerOutcome.NoSpace)
+                }
+                publish(describe().let { it.copy(checks = it.checks - packageName) })
+            }
+        }
+    }
+
+    fun resetLimit() = change { shell, _ ->
+        when (val result = ProcessLimitControl(shell).reset(context.applicationInfo.sourceDir, ProcessLimitReset::class.java.name)) {
+            is LimitReset.Done -> KillerOutcome.LimitGone(result.limit).also { memory.update { it.copy(wasLimitReset = true) } }
+            is LimitReset.StillThere -> KillerOutcome.LimitStays(result.limit, result.answer)
+        }
+    }
+
+    /** Только через root: shell эти свойства менять запрещено. */
+    fun setProperty(name: String, value: String) = change { shell, _ ->
+        require(base.killers.any { signature -> signature.properties.any { it.name == name } }) { "unknown property" }
+        if (shell.putProperty(name, value)) null else KillerOutcome.PropertyNotChanged(name)
+    }
+
+    fun reboot() {
+        scope.launch(Dispatchers.IO) {
+            val shell = shell()
+            mutableOutcome.value = if (shell == null) KillerOutcome.NoConnection else rebootPhone(shell)
+        }
+    }
+
+    /** Есть ли что проверять после загрузки телефона. */
+    fun hasSomethingToCheck(): Boolean = memory.value.let { it.disabled.isNotEmpty() || it.wasLimitReset }
+
+    /** Сделанное до перезагрузки ждёт проверки. */
+    fun isCheckAwaited(): Boolean = memory.value.awaitingReboot.values.any { it != bootCount() }
+
+    /** Лимит снимали через AntiKiller, а он снова появился. */
+    fun isLimitBack(status: KillerStatus): Boolean = memory.value.wasLimitReset && status.limit?.isHidden == true
+
+    private fun change(action: suspend (ShellExecutor, Int) -> KillerOutcome?) {
+        mutableOutcome.value = null
+        scope.launch(Dispatchers.IO) {
+            val outcome = turn.withLock {
+                val shell = shell() ?: return@withLock KillerOutcome.NoConnection
+                working(KillerWork.Changing) {
+                    val outcome = try {
+                        action(shell, shell.currentUser() ?: myUser)
+                    } catch (_: ShellException) {
+                        KillerOutcome.NoConnection
+                    } catch (_: IOException) {
+                        KillerOutcome.NoSpace
+                    }
+                    if (outcome !is KillerOutcome.Forbidden) try {
+                        read(shell)
+                    } catch (_: ShellException) {
+                        // Итог действия уже известен, остальное прочитается при следующем подключении.
+                    }
+                    outcome
+                }
+            }
+            mutableOutcome.value = outcome
+        }
+    }
+
+    private fun outcomeOf(packageName: String, change: PackageChange): KillerOutcome = when (change) {
+        is PackageChange.Done -> KillerOutcome.Changed(packageName, change.state)
+        is PackageChange.Failed -> KillerOutcome.NotChanged(packageName, change.answer)
+        PackageChange.Protected, PackageChange.ConsentNeeded -> KillerOutcome.Forbidden(packageName)
+    }
+
+    private suspend fun <T> working(work: KillerWork, action: suspend () -> T): T {
+        mutableWork.value = work
+        return try {
+            action()
+        } finally {
+            mutableWork.value = null
+        }
+    }
+
+    private suspend fun read(shell: ShellExecutor) {
+        val now = System.currentTimeMillis()
+        val snapshot = KillReader(shell, bootMillis(now)).read()
+        try {
+            history.update { it.plus(snapshot.kills, snapshot.screenOffs, now) }
+        } catch (_: IOException) {
+            // Журнал накопить не удалось, но всё остальное прочитать можно.
+        }
+        val limit = ProcessLimitControl(shell).read()
+        val user = shell.currentUser() ?: myUser
+        val seen = describe()
+        val properties = seen.report.entries.flatMap { it.signature?.properties.orEmpty() }
+            .associate { it.name to (shell.getProperty(it.name) ?: it.default) }
+        val switches = SwitchControl(shell, user)
+        val checker = Checker(shell, PackageControl(shell, user, protection), switches)
+        val saved = memory.value
+        val checks = seen.report.entries.filter { it.state != PackageState.ENABLED || it.packageName in saved.disabled }
+            .associate { it.packageName to checker.check(it, it.killsSinceBoot, saved.awaitingReboot[it.packageName] == bootCount()) }
+        if (saved.fingerprint != null && saved.fingerprint != Build.FINGERPRINT) isFirmwareNew = true
+        publish(
+            seen.copy(
+                readMillis = now, limit = limit, checks = checks, properties = properties,
+                isCheckAwaited = false, isFirmwareNew = isFirmwareNew,
+            ),
+        )
+        try {
+            memory.update { it.checked(bootCount(), Build.FINGERPRINT) }
+        } catch (_: IOException) {
+            // Проверка повторится в следующий раз.
+        }
+    }
+
+    /** То, что видно без подключения, вместе с прочитанным раньше. */
+    private fun describe(): KillerStatus {
+        val apps = PhoneApps(context)
+        val code = scanner.result()
+        val found = code.reports.mapNotNull { report -> report.code?.let { report.packageName to it } }.toMap()
+        val inUse = apps.inUse()
+        val isProtected = { name: String -> base.isProtected(name) || name in inUse }
+        val boot = bootMillis(System.currentTimeMillis())
+        val report = KillerCatalog.build(base, apps, isProtected, found, history.value, boot, memory.value.disabled)
+        val before = mutableStatus.value
+        return KillerStatus(
+            report = report,
+            readMillis = before?.readMillis,
+            limit = before?.limit,
+            checks = before?.checks.orEmpty(),
+            properties = before?.properties.orEmpty(),
+            code = code,
+            isRebootNeeded = memory.value.awaitingReboot.values.any { it == bootCount() },
+            isCheckAwaited = isCheckAwaited(),
+            hasProfiles = context.getSystemService(UserManager::class.java).userProfiles.size > 1,
+            isFirmwareNew = isFirmwareNew,
+        )
+    }
+
+    private fun publish(status: KillerStatus) {
+        mutableStatus.value = status
+    }
+
+    private fun steps(shell: ShellExecutor, user: Int) = DisableSteps(PackageControl(shell, user, protection), SwitchControl(shell, user))
+
+    private val myUser get() = Process.myUid() / UIDS_PER_USER
+
+    private fun bootMillis(now: Long) = now - SystemClock.elapsedRealtime()
+
+    private fun bootCount(): Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
+
+    private companion object {
+        const val UIDS_PER_USER = 100_000
+        const val FRESH_MILLIS = 60_000L
+    }
+}

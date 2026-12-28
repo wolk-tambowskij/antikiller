@@ -28,5 +28,6 @@ tasks.test {
     // Чужие APK с эталонного телефона в репозиторий не входят, см. docs/testing.md.
     systemProperty("antikiller.testdata", rootDir.resolve("testdata").path)
     systemProperty("antikiller.codes", rootDir.resolve("app/src/main/assets/codes").path)
+    systemProperty("antikiller.killers", rootDir.resolve("app/src/main/assets/killers").path)
     maxHeapSize = "1g"
 }

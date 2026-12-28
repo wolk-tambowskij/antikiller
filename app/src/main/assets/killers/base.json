@@ -1,0 +1,227 @@
+{
+  "protected": [
+    "android", "com.android.systemui", "com.android.settings", "com.android.phone",
+    "com.android.server.telecom", "com.android.shell", "com.android.providers.*", "com.google.android.providers.*",
+    "com.android.externalstorage", "com.android.packageinstaller", "com.google.android.packageinstaller", "com.android.permissioncontroller",
+    "com.google.android.permissioncontroller", "com.google.android.gms", "com.google.android.gsf", "com.android.vending",
+    "com.android.webview", "com.google.android.webview", "com.android.bluetooth", "com.android.nfc",
+    "com.android.certinstaller", "com.android.keychain", "com.android.networkstack*", "com.google.android.networkstack*",
+    "com.android.modulemetadata"
+  ],
+  "killers": [
+    {
+      "package": "com.pri.screenoff.killer",
+      "name": { "ru": "Screen Off Killer", "en": "Screen Off Killer" },
+      "phones": { "ru": "Ulefone, RugOne и другие, которые собирает Prize", "en": "Ulefone, RugOne and others built by Prize" },
+      "does": { "ru": "Останавливает приложения на 3-й и 15-й минуте после гашения экрана, при выходе телефона из режима сна и ночью, в 03:01.", "en": "Stops apps 3 and 15 minutes after the screen turns off, when the phone leaves sleep mode, and at 03:01 at night." },
+      "level": "A",
+      "verified": true,
+      "logNames": ["PriScreenOffKiller"],
+      "properties": [
+        {
+          "name": "persist.sys.screen_off_killer",
+          "default": "1",
+          "title": { "ru": "Очистка после гашения экрана", "en": "Cleanup after the screen turns off" }
+        },
+        {
+          "name": "persist.sys.morning_killer",
+          "default": "1",
+          "title": { "ru": "Ночная очистка в 03:01", "en": "Night cleanup at 03:01" }
+        }
+      ]
+    },
+    {
+      "package": "com.mediatek.duraspeed",
+      "name": { "ru": "DuraSpeed", "en": "DuraSpeed" },
+      "phones": { "ru": "многие марки на чипах MediaTek", "en": "many brands with MediaTek chips" },
+      "does": { "ru": "Останавливает фоновые приложения, чтобы ускорить то, что на экране. Сам механизм работает внутри системы, а это приложение только экран с переключателем, поэтому сначала выключается механизм, потом приложение.", "en": "Stops background apps to speed up the one on the screen. The mechanism runs inside the system and this app is only a screen with a switch, so the mechanism is turned off first and the app after it." },
+      "level": "A",
+      "verified": true,
+      "switch": {
+        "service": "duraspeed",
+        "backup": [
+          "dumpsys duraspeed status",
+          "dumpsys duraspeed config"
+        ],
+        "settings": [
+          {
+            "table": "global",
+            "key": "setting.duraspeed.enabled",
+            "off": "0"
+          },
+          {
+            "table": "system",
+            "key": "setting.duraspeed.enabled",
+            "off": "0"
+          }
+        ],
+        "commands": [
+          {
+            "off": "dumpsys duraspeed screenoffclean false",
+            "on": "dumpsys duraspeed screenoffclean true",
+            "check": { "read": "dumpsys duraspeed config", "key": "ScreenOffClean" }
+          }
+        ],
+        "checks": [
+          {
+            "read": "dumpsys duraspeed status"
+          },
+          {
+            "read": "dumpsys duraspeed config",
+            "key": "ScreenOffClean"
+          }
+        ]
+      },
+      "screens": ["com.mediatek.duraspeed.START_DURASPEED_APP"]
+    },
+    {
+      "package": "com.evenwell.powersaving.g3",
+      "name": { "ru": "Энергосбережение Evenwell", "en": "Evenwell power saving" },
+      "phones": { "ru": "Nokia (HMD)", "en": "Nokia (HMD)" },
+      "does": { "ru": "Останавливает фоновые приложения ради экономии заряда.", "en": "Stops background apps to save battery." },
+      "level": "A"
+    },
+    {
+      "package": "com.evenwell.batteryprotect",
+      "name": { "ru": "Battery protect", "en": "Battery protect" },
+      "phones": { "ru": "Nokia (HMD)", "en": "Nokia (HMD)" },
+      "does": { "ru": "Останавливает фоновые приложения ради экономии заряда.", "en": "Stops background apps to save battery." },
+      "level": "A"
+    },
+    {
+      "package": "com.evenwell.emm",
+      "name": { "ru": "Evenwell EMM", "en": "Evenwell EMM" },
+      "phones": { "ru": "Nokia (HMD)", "en": "Nokia (HMD)" },
+      "does": { "ru": "Останавливает фоновые приложения ради экономии заряда.", "en": "Stops background apps to save battery." },
+      "level": "A"
+    },
+    {
+      "package": "com.huawei.powergenie",
+      "name": { "ru": "PowerGenie", "en": "PowerGenie" },
+      "phones": { "ru": "Huawei", "en": "Huawei" },
+      "does": { "ru": "Останавливает приложения, которых нет в его собственном списке разрешённых.", "en": "Stops apps that are not on its own allow list." },
+      "level": "A",
+      "loss": { "ru": "Возможны лишние записи в системном журнале и рост расхода заряда.", "en": "The system log may fill with extra entries and battery use may grow." }
+    },
+    {
+      "package": "com.agui.appblock",
+      "name": { "ru": "App blocker", "en": "App blocker" },
+      "phones": { "ru": "Unihertz", "en": "Unihertz" },
+      "does": { "ru": "Останавливает фоновые приложения ради экономии заряда.", "en": "Stops background apps to save battery." },
+      "level": "B",
+      "loss": { "ru": "Последствия не проверены.", "en": "The consequences have not been tested." }
+    },
+    {
+      "package": "com.transsion.phonemaster",
+      "name": { "ru": "Phone Master", "en": "Phone Master" },
+      "phones": { "ru": "Tecno, Infinix, itel", "en": "Tecno, Infinix, itel" },
+      "does": { "ru": "Очищает память и останавливает фоновые приложения.", "en": "Cleans memory and stops background apps." },
+      "level": "B",
+      "loss": { "ru": "Пропадут функции очистки.", "en": "The cleaning features will be gone." }
+    },
+    {
+      "package": "com.hihonor.powergenie",
+      "name": { "ru": "PowerGenie", "en": "PowerGenie" },
+      "phones": { "ru": "Honor", "en": "Honor" },
+      "does": { "ru": "Останавливает приложения, которых нет в его собственном списке разрешённых.", "en": "Stops apps that are not on its own allow list." },
+      "level": "B",
+      "loss": { "ru": "Может пропасть статистика батареи.", "en": "Battery statistics may be gone." }
+    },
+    {
+      "package": "com.oplus.athena",
+      "name": { "ru": "Athena", "en": "Athena" },
+      "phones": { "ru": "OPPO, realme, OnePlus", "en": "OPPO, realme, OnePlus" },
+      "does": { "ru": "Останавливает фоновые приложения ради экономии заряда.", "en": "Stops background apps to save battery." },
+      "level": "B",
+      "loss": { "ru": "Пропадут расширение памяти и кнопка «Закрыть всё».", "en": "RAM expansion and the “Close all” button will be gone." }
+    },
+    {
+      "package": "com.oplus.battery",
+      "name": { "ru": "Батарея", "en": "Battery" },
+      "phones": { "ru": "OPPO, realme, OnePlus", "en": "OPPO, realme, OnePlus" },
+      "does": { "ru": "Управляет зарядом и ограничивает фоновую работу.", "en": "Manages the battery and limits background work." },
+      "level": "B",
+      "loss": { "ru": "Последствия не проверены.", "en": "The consequences have not been tested." }
+    },
+    {
+      "package": "com.vivo.pem",
+      "name": { "ru": "Управление энергией", "en": "Power management" },
+      "phones": { "ru": "vivo, iQOO", "en": "vivo, iQOO" },
+      "does": { "ru": "Управляет зарядом и ограничивает фоновую работу.", "en": "Manages the battery and limits background work." },
+      "level": "B",
+      "loss": { "ru": "Последствия не проверены.", "en": "The consequences have not been tested." }
+    },
+    {
+      "package": "com.iqoo.powersaving",
+      "name": { "ru": "Батарея", "en": "Battery" },
+      "phones": { "ru": "vivo, iQOO", "en": "vivo, iQOO" },
+      "does": { "ru": "Управляет зарядом и ограничивает фоновую работу.", "en": "Manages the battery and limits background work." },
+      "level": "B",
+      "loss": { "ru": "Последствия не проверены.", "en": "The consequences have not been tested." }
+    },
+    {
+      "package": "com.samsung.android.lool",
+      "name": { "ru": "Обслуживание устройства", "en": "Device care" },
+      "phones": { "ru": "Samsung", "en": "Samsung" },
+      "does": { "ru": "Переводит приложения в сон и закрывает их для экономии заряда.", "en": "Puts apps to sleep and closes them to save battery." },
+      "level": "B",
+      "loss": { "ru": "Могут пропасть энергосбережение и защита батареи.", "en": "Power saving and battery protection may be gone." }
+    },
+    {
+      "package": "com.asus.mobilemanager",
+      "name": { "ru": "Диспетчер мобильных устройств", "en": "Mobile Manager" },
+      "phones": { "ru": "Asus", "en": "Asus" },
+      "does": { "ru": "Управляет автозапуском и закрывает фоновые приложения.", "en": "Manages autostart and closes background apps." },
+      "level": "B",
+      "loss": { "ru": "Последствия не проверены.", "en": "The consequences have not been tested." }
+    },
+    {
+      "package": "com.miui.powerkeeper",
+      "name": { "ru": "Батарея и производительность", "en": "Battery and performance" },
+      "phones": { "ru": "Xiaomi, Redmi, POCO", "en": "Xiaomi, Redmi, POCO" },
+      "does": { "ru": "Ограничивает фоновую работу приложений.", "en": "Limits background work of apps." },
+      "level": "C",
+      "loss": { "ru": "Есть сообщения о зацикленной загрузке после удаления.", "en": "There are reports of boot loops after removal." }
+    },
+    {
+      "package": "com.miui.securitycenter",
+      "name": { "ru": "Безопасность", "en": "Security" },
+      "phones": { "ru": "Xiaomi, Redmi, POCO", "en": "Xiaomi, Redmi, POCO" },
+      "does": { "ru": "Управляет автозапуском и контролем активности приложений.", "en": "Manages autostart and app activity control." },
+      "level": "C",
+      "loss": { "ru": "Есть сообщения о зацикленной загрузке после удаления.", "en": "There are reports of boot loops after removal." }
+    },
+    {
+      "package": "com.coloros.safecenter",
+      "name": { "ru": "Центр безопасности", "en": "Security Center" },
+      "phones": { "ru": "OPPO, realme", "en": "OPPO, realme" },
+      "does": { "ru": "Управляет автозапуском и разрешениями.", "en": "Manages autostart and permissions." },
+      "level": "C",
+      "loss": { "ru": "Ломается разрешение «Поверх других приложений».", "en": "It breaks the “Display over other apps” permission." }
+    },
+    {
+      "package": "com.huawei.systemmanager",
+      "name": { "ru": "Диспетчер", "en": "System Manager" },
+      "phones": { "ru": "Huawei", "en": "Huawei" },
+      "does": { "ru": "Управляет автозапуском и закрывает фоновые приложения.", "en": "Manages autostart and closes background apps." },
+      "level": "C",
+      "loss": { "ru": "Пропадает управление батареей и уведомлениями.", "en": "Battery and notification management will be gone." }
+    },
+    {
+      "package": "com.hihonor.systemmanager",
+      "name": { "ru": "Диспетчер", "en": "System Manager" },
+      "phones": { "ru": "Honor", "en": "Honor" },
+      "does": { "ru": "Управляет автозапуском и закрывает фоновые приложения.", "en": "Manages autostart and closes background apps." },
+      "level": "C",
+      "loss": { "ru": "Пропадает управление батареей и уведомлениями.", "en": "Battery and notification management will be gone." }
+    },
+    {
+      "package": "com.asus.powersaver",
+      "name": { "ru": "Энергосбережение Asus", "en": "Asus power saving" },
+      "phones": { "ru": "Asus", "en": "Asus" },
+      "does": { "ru": "Управляет энергосбережением.", "en": "Manages power saving." },
+      "level": "C",
+      "loss": { "ru": "Последствия не проверены.", "en": "The consequences have not been tested." }
+    }
+  ]
+}

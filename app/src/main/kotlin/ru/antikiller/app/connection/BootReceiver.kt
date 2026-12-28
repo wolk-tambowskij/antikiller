@@ -17,10 +17,14 @@ import kotlinx.coroutines.launch
 import ru.antikiller.adb.journal.JournalEvent
 import ru.antikiller.app.graph
 
-/** После загрузки телефона ждёт Wi-Fi и восстанавливает подключение, если это разрешено в мастере. */
+/**
+ * После загрузки телефона напоминает проверить отключённое, ждёт Wi-Fi и восстанавливает подключение,
+ * если это разрешено в мастере.
+ */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        context.graph.killerWatch.onBoot()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !context.graph.connection.mayRestore()) return
         RestoreJobService.schedule(context)
         context.graph.journal.event(JournalEvent.RESTORE_SCHEDULED)
@@ -38,6 +42,7 @@ class RestoreJobService : JobService() {
         work = graph.scope.launch {
             try {
                 graph.connection.restoreInBackground()
+                graph.killerWatch.checkAfterBoot()
             } finally {
                 jobFinished(params, false)
             }

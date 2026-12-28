@@ -30,6 +30,14 @@ class StartViewModel(app: Application) : AndroidViewModel(app) {
         opensCodes = isConnected
     }
 
+    /** Вкладка, которую просит открыть уведомление. */
+    internal var requested by mutableStateOf<Tab?>(null)
+        private set
+
+    internal fun request(tab: Tab?) {
+        requested = tab
+    }
+
     /** Связь может восстанавливаться и в фоне, если приложение открыли сразу после загрузки телефона. */
     private fun isPending(state: ConnectionState, isRestoring: Boolean) = isRestoring || state is ConnectionState.Connecting
 

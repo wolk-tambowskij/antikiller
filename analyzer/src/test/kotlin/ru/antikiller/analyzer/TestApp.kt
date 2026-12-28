@@ -91,14 +91,18 @@ class TestApp(private val packageName: String = "com.example") {
         limits: AnalyzerLimits = AnalyzerLimits(),
         isCancelled: () -> Boolean = { false },
     ): PackageReport {
+        val resources = object : AppResources {
+            override fun stringArray(id: Int) = arrays[id]
+            override fun string(id: Int, language: String): String? = null
+        }
+        return open { PackageAnalyzer(it, resources, device, scanLiterals, limits, isCancelled).analyze() }
+    }
+
+    fun <T> open(action: (ApkArchive) -> T): T {
         val file = Files.createTempFile("antikiller", ".apk").toFile()
         try {
             write(file)
-            val resources = object : AppResources {
-                override fun stringArray(id: Int) = arrays[id]
-                override fun string(id: Int, language: String): String? = null
-            }
-            return ApkArchive(file).use { PackageAnalyzer(it, resources, device, scanLiterals, limits, isCancelled).analyze() }
+            return ApkArchive(file).use(action)
         } finally {
             file.delete()
         }

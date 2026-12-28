@@ -1,0 +1,217 @@
+package ru.antikiller.app
+
+import android.app.Notification
+import android.app.NotificationManager
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import ru.antikiller.adb.connect.MethodKind
+import ru.antikiller.adb.shell.ShellCommand
+import ru.antikiller.adb.shell.shellQuote
+import ru.antikiller.adb.system.KillKind
+import ru.antikiller.adb.system.KillReader
+import ru.antikiller.adb.system.ProcessLimit
+import ru.antikiller.adb.system.ProcessLimitControl
+import ru.antikiller.app.killers.DisableConsent
+import ru.antikiller.app.killers.DisableWay
+import ru.antikiller.app.killers.KillerOutcome
+import ru.antikiller.app.killers.PackageState
+import ru.antikiller.app.killers.PhoneApps
+import ru.antikiller.app.killers.SetProcessLimit
+import ru.antikiller.app.shell.ProcessLimitReset
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+/** Действия с киллерами на настоящем Android. Подключение то же, что в [TcpConnectionTest]. */
+@RunWith(AndroidJUnit4::class)
+class KillersTest {
+    @get:Rule
+    val screen = createEmptyComposeRule()
+
+    private val manager get() = app.graph.connection.manager
+    private val killers get() = app.graph.killers
+    private val limits get() = ProcessLimitControl(manager)
+
+    @Before
+    fun connect() {
+        app.graph.preferences.preferredMethod = MethodKind.ADB_TCP
+        allowingDebugging { runBlocking { manager.connect(interactive = true) } }
+        // Прерванная проверка могла оставить лимит.
+        runBlocking { if (limits.read()?.override != null) limits.reset(app.applicationInfo.sourceDir, ProcessLimitReset::class.java.name) }
+    }
+
+    @After
+    fun disconnect() {
+        manager.disconnect()
+        app.graph.preferences.preferredMethod = null
+    }
+
+    /** Приёмка этапа 4: скрытый лимит снимается кнопкой, без захода в настройки. */
+    @Test
+    fun hiddenProcessLimitIsResetWithTheButton() {
+        val factory = runBlocking { limits.read()!! }
+        assertNull(factory.override)
+        val limited = limitTo18()
+        assertEquals(18, limited.override)
+        assertEquals(18, limited.current)
+        assertTrue(limited.isHidden)
+        runBlocking { killers.refresh().await() }
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            open()
+            waitFor(app.getString(R.string.limit_hidden_title, 18))
+            waitUntilEnabled(app.getString(R.string.limit_reset))
+            screen.onNodeWithText(app.getString(R.string.limit_reset)).performClick()
+            waitFor(app.getString(R.string.limit_gone_title))
+            screen.onNodeWithText(app.getString(R.string.action_ok)).performClick()
+            waitFor(app.getString(R.string.limit_none, factory.current))
+        }
+        assertEquals(factory, runBlocking { limits.read() })
+    }
+
+    @Test
+    fun systemAppIsDisabledRemovedAndBroughtBack() {
+        val name = HARMLESS.first { PhoneApps(app).state(it) == PackageState.ENABLED }
+        assertEquals(KillerOutcome.Changed(name, PackageState.DISABLED), disable(name, DisableWay.DISABLE))
+        assertTrue("package:$name" in testShell("pm list packages -d --user 0").lines())
+        assertEquals(PackageState.DISABLED, PhoneApps(app).state(name))
+        assertTrue(killers.status.value!!.isRebootNeeded)
+
+        assertEquals(KillerOutcome.Changed(name, PackageState.REMOVED), disable(name, DisableWay.REMOVE))
+        assertTrue("package:$name" !in testShell("pm list packages --user 0").lines())
+        assertEquals(PackageState.REMOVED, PhoneApps(app).state(name))
+
+        assertEquals(KillerOutcome.Changed(name, PackageState.ENABLED), after { killers.enable(name) })
+        assertTrue("package:$name" in testShell("pm list packages -e --user 0").lines())
+        assertEquals(PackageState.ENABLED, PhoneApps(app).state(name))
+    }
+
+    /** Прошивка вернула и приложение, и лимит: об этом сообщают уведомления, а лимит снимает кнопка в одном из них. */
+    @Test
+    fun whatTheFirmwareBroughtBackIsReported() {
+        val name = HARMLESS.first { PhoneApps(app).state(it) == PackageState.ENABLED }
+        assertEquals(KillerOutcome.Changed(name, PackageState.DISABLED), disable(name, DisableWay.DISABLE))
+        limitTo18()
+        assertTrue(after { killers.resetLimit() } is KillerOutcome.LimitGone)
+
+        testShell("pm enable --user 0 $name")
+        limitTo18()
+        val watch = app.graph.scope.launch { app.graph.killerWatch.checkAfterBoot() }
+        try {
+            val problem = notification(app.getString(R.string.watch_problem_title))
+            assertTrue(problem.extras.getCharSequence(Notification.EXTRA_TEXT)!!.contains(name))
+            val limit = notification(app.getString(R.string.watch_limit_title))
+            assertEquals(app.getString(R.string.limit_reset), limit.actions.single().title)
+            limit.actions.single().actionIntent.send()
+            notification(app.getString(R.string.limit_gone_title))
+            assertNull(runBlocking { limits.read()!!.override })
+            assertEquals(PackageState.ENABLED, PhoneApps(app).state(name), "без нажатия ничего не отключается")
+            killers.keepEnabled(name)
+            runBlocking { withTimeout(1.minutes) { killers.status.filterNotNull().first { it.cameBack.isEmpty() } } }
+        } finally {
+            watch.cancel()
+            notifications.cancelAll()
+        }
+    }
+
+    @Test
+    fun appsThePhoneNeedsCannotBeDisabled() {
+        val needed = PhoneApps(app).inUse()
+        assertTrue(app.packageName in needed)
+        assertNotEquals(emptySet(), needed - app.packageName - "com.android.settings", "лаунчер и клавиатура не найдены")
+        for (name in needed + "com.android.systemui" + "com.android.phone") {
+            assertEquals(KillerOutcome.Forbidden(name), disable(name, DisableWay.DISABLE), name)
+            assertEquals(PackageState.ENABLED, PhoneApps(app).state(name), name)
+        }
+    }
+
+    /** Формат журнала завершений у каждой версии Android свой, поэтому остановка настоящая. */
+    @Test
+    fun forceStopIsFoundInTheLog() = runBlocking {
+        manager.run(ShellCommand.change("am start -W -a android.settings.SETTINGS"))
+        val since = System.currentTimeMillis()
+        manager.run(ShellCommand.change("am force-stop com.android.settings"))
+        val kills = withTimeout(1.minutes) {
+            generateSequence { runBlocking { KillReader(manager, bootTimeMillis = 0).read().kills.filter { it.timeMillis >= since - 1_000 } } }
+                .first { found -> found.any { it.victim == "com.android.settings" } }
+        }
+        assertEquals(KillKind.FORCE_STOP, kills.first { it.victim == "com.android.settings" }.kind)
+    }
+
+    @Test
+    fun searchReadsSystemAppsAndFinishes() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            open()
+            val button = app.getString(if (killers.status.value?.code?.isComplete == true) R.string.codes_rescan else R.string.killers_scan)
+            waitFor(button)
+            screen.onNodeWithText(button).performClick()
+            runBlocking { withTimeout(4.minutes) { killers.status.filterNotNull().first { it.code.isComplete && it.readMillis != null } } }
+            waitFor(app.getString(R.string.codes_rescan))
+            screen.onNodeWithTag("killers").performScrollToNode(hasTestTag("killers-end"))
+        }
+        // Заводской образ Android без фирменных киллеров: ложных находок по коду быть не должно.
+        assertEquals(emptyList(), killers.status.value!!.code.reports.filter { it.code != null }.map { it.packageName })
+    }
+
+    private val notifications get() = app.getSystemService(NotificationManager::class.java)
+
+    private fun notification(title: String): Notification = runBlocking {
+        withTimeout(2.minutes) {
+            var found: Notification? = null
+            while (found == null) {
+                found = notifications.activeNotifications.map { it.notification }
+                    .firstOrNull { it.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() == title }
+                delay(500)
+            }
+            found
+        }
+    }
+
+    private fun limitTo18(): ProcessLimit {
+        val classpath = "${app.applicationInfo.sourceDir}:${instrumentation.context.applicationInfo.sourceDir}"
+        val command = "CLASSPATH=${shellQuote(classpath)} app_process /system/bin ${SetProcessLimit::class.java.name} 18"
+        return runBlocking { manager.run(ShellCommand.change(command)); limits.read()!! }
+    }
+
+    private fun open() = screen.onNodeWithText(app.getString(R.string.tab_killers)).performClick()
+
+    private fun waitFor(text: String) = screen.waitUntil(60_000) { screen.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun waitUntilEnabled(text: String) = screen.waitUntil(60_000) {
+        screen.onAllNodes(hasText(text) and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun disable(name: String, way: DisableWay) = after { killers.disable(name, way, DisableConsent.givenByOwner(name, way)) }
+
+    private fun after(action: () -> Unit): KillerOutcome = runBlocking {
+        killers.outcomeShown()
+        action()
+        withTimeout(2.minutes) { killers.outcome.filterNotNull().first() }.also { killers.outcomeShown() }
+    }
+
+    private companion object {
+        /** Системные приложения, без которых эмулятор ничего не теряет. */
+        val HARMLESS = listOf("com.android.wallpaper.livepicker", "com.android.dreams.basic", "com.android.egg", "com.android.printspooler")
+    }
+}

@@ -3,12 +3,10 @@ package ru.antikiller.app.ui
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -18,11 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -30,7 +26,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,14 +38,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -199,19 +192,6 @@ private fun Filters(
     }
 }
 
-@Composable
-private fun GroupTitle(app: String, packageName: String?) {
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp)) {
-        Text(
-            app,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.semantics { heading() },
-        )
-        packageName?.takeIf { it != app }?.let { Small(it) }
-    }
-}
-
 /** Код нельзя выделить и скопировать в обход предупреждения, поэтому это простой текст. */
 @Composable
 private fun CodeItem(
@@ -263,17 +243,13 @@ private fun CodeItem(
 @Composable
 private fun RiskBadge(risk: Risk) {
     val colors = MaterialTheme.colorScheme
-    val dark = isSystemInDarkTheme()
     val (container, text) = when (risk) {
         Risk.VIEW -> colors.secondaryContainer to colors.onSecondaryContainer
         Risk.UNVERIFIED -> colors.surfaceContainerHighest to colors.onSurface
-        // В теме нет жёлтого, а «меняет настройки» не должно выглядеть как «опасно».
-        Risk.CHANGES_SETTINGS -> if (dark) Color(0xFF5C4300) to Color(0xFFFFDEA6) else Color(0xFFFFDEA6) to Color(0xFF271900)
+        Risk.CHANGES_SETTINGS -> cautionColors()
         Risk.DANGER -> colors.errorContainer to colors.onErrorContainer
     }
-    Surface(color = container, contentColor = text, shape = MaterialTheme.shapes.small) {
-        Text(stringResource(risk.labelRes), Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium)
-    }
+    Badge(stringResource(risk.labelRes), container, text)
 }
 
 private fun LazyListScope.problems(problems: List<ProblemRow>) {
@@ -326,14 +302,7 @@ private fun WarningDialog(pending: PendingHandover, onConfirm: () -> Unit, onDis
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 pending.warning.forEach { Text(it) }
                 Text(stringResource(if (pending.way == HandoverWay.RUN) R.string.warning_next_run else R.string.warning_next_copy))
-                Row(
-                    Modifier.fillMaxWidth().toggleable(value = understood, role = Role.Checkbox, onValueChange = { understood = it }),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = understood, onCheckedChange = null, modifier = Modifier.padding(vertical = 12.dp))
-                    Text(stringResource(R.string.warning_understood))
-                }
+                UnderstoodRow(understood) { understood = it }
             }
         },
         confirmButton = { Button(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
@@ -361,14 +330,4 @@ private fun ResultMessage(model: CodesViewModel) {
         if (text != null) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
         model.resultShown()
     }
-}
-
-@Composable
-private fun Note(text: String) {
-    Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-private fun Small(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
