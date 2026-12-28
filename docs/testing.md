@@ -24,10 +24,13 @@
 `ci/emulator-tests.sh <directory with APKs> <directory for reports>` works with a running emulator.
 
 - `LaunchTest`: the app starts, tabs switch, the state survives recreation.
-- `CodesTest`: codes are found in the system image, a harmless code reaches the Phone app, and a risky one gets
-  there only after the warning is confirmed. The AOSP Phone app keeps the code in the number field, the Google
-  one runs it.
-- `TcpConnectionTest`: the app connects to the emulator's adbd at `127.0.0.1:5555` and runs commands. An
+- `CodeScreensTest`: a code opens a screen of another app directly, with all its extras, and only with consent.
+  Screens closed to other apps are not offered. The screens are declared in the manifest of the test app.
+- `CodesTest`: codes are found in the system image, `*#06#` reaches the Phone app, and `4636` gets there only
+  after the warning is confirmed, because Android keeps its screen closed. The AOSP Phone app keeps the code in
+  the number field, the Google one runs it.
+- `TcpConnectionTest`: the app connects to the emulator's adbd at `127.0.0.1:5555`, runs commands, and opens on
+  the codes tab only while connected. An
   emulator's adbd does not listen on TCP by itself, so the script opens the port with `adb reverse`.
 - `WirelessPairingTest`: Android 11 and newer. Pairing with a code from the settings screen, then Wi-Fi
   off and on, then a connection without a code. It taps through settings screens and depends on the

@@ -142,12 +142,13 @@
     <string name="codes_other_variants_text">Есть в программе, но на этом телефоне не действуют.</string>
     <string name="codes_nothing">Ничего не найдено.</string>
     <string name="codes_standard">Стандартные</string>
-    <string name="codes_no_phone_app">На этом устройстве нет приложения «Телефон», поэтому код можно только скопировать. Вставь его в приложение, которое умеет набирать номера.</string>
+    <string name="codes_no_phone_app">На этом устройстве нет приложения «Телефон», поэтому большинство кодов можно только скопировать. Вставь его в приложение, которое умеет набирать номера.</string>
     <string name="codes_phone_failed">Приложение «Телефон» не приняло код. Скопируй его и вставь в поле номера.</string>
     <string name="code_run">Выполнить</string>
     <string name="code_copy">Скопировать</string>
     <string name="code_copied">Код скопирован</string>
     <string name="run_opened">Открылся экран «%1$s».</string>
+    <string name="run_opened_directly">AntiKiller сразу открыл экран «%1$s», код не набирался.</string>
     <string name="run_no_screen">Код передан, но новый экран не появился. Если код остался в поле номера, «Телефон» его не выполнил: скопируй код, очисти поле и вставь. Если поле пустое, код сработал без экрана или здесь не поддерживается.</string>
     <string name="run_unchecked">Код передан. Если он остался в поле номера, «Телефон» его не выполнил: скопируй код, очисти поле и вставь.</string>
     <string name="code_no_format">Способ набора не установлен.</string>

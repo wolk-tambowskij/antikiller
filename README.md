@@ -13,7 +13,7 @@ The app is being built in stages. Only what is marked as ready exists in the cod
 | Part | What it does | Status |
 |---|---|---|
 | Connection | Wireless debugging with a one-time code, ADB over TCP, Shizuku, root; command journal | Ready, checked on a real phone |
-| Secret codes | Finds dialer codes such as `*#*#1234#*#*` in system apps, explains them, runs them through the Phone app | The search works on a real phone; running codes awaits a check there |
+| Secret codes | Finds dialer codes such as `*#*#1234#*#*` in system apps, explains them, opens their screens or runs them through the Phone app | Works on a real phone; opening screens without the Phone app awaits a check there |
 | Killers | Finds and reversibly disables firmware components that kill background apps, resets the hidden process limit | Planned, stage 4 |
 | Exception lists | Edits battery and vendor exception lists, produces a firmware report | Planned, stage 5 |
 

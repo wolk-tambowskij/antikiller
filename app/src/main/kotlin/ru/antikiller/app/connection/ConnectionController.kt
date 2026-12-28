@@ -69,6 +69,11 @@ class ConnectionController(private val app: Application, private val graph: AppG
 
     private val restoring = Mutex()
 
+    private val mutableRestoring = MutableStateFlow(false)
+
+    /** Идёт восстановление при открытом приложении: есть связь или нет, станет ясно, когда оно закончится. */
+    val isRestoring: StateFlow<Boolean> = mutableRestoring
+
     /** Владелец сам отключился: до следующего запуска приложения связь не навязываем. */
     @Volatile
     private var stayDisconnected = false
@@ -97,7 +102,14 @@ class ConnectionController(private val app: Application, private val graph: AppG
         if (stayDisconnected || !mayRestore()) return
         val state = manager.state.value
         if (state is ConnectionState.Connected || state is ConnectionState.Connecting) return
-        graph.scope.launch { if (canRestoreSilently()) manager.connect(interactive = true) }
+        if (!mutableRestoring.compareAndSet(expect = false, update = true)) return
+        graph.scope.launch {
+            try {
+                if (canRestoreSilently()) manager.connect(interactive = true)
+            } finally {
+                mutableRestoring.value = false
+            }
+        }
     }
 
     /** Восстановление после загрузки телефона, когда приложение закрыто. */

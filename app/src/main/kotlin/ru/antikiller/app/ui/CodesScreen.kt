@@ -103,8 +103,7 @@ fun CodesScreen(model: CodesViewModel = viewModel()) {
                     CodeItem(
                         row,
                         isExpanded = expanded == row.entry.id,
-                        canRun = model.hasPhoneApp,
-                        lastRun = lastRun?.takeIf { it.number == row.entry.dial?.text }?.text,
+                        lastRun = lastRun?.takeIf { it.id == row.entry.id }?.text,
                         onToggle = {
                             // Иначе после возврата из «Телефона» клавиатура закроет ответ, а список прыгнет к полю поиска.
                             focus.clearFocus()
@@ -218,7 +217,6 @@ private fun GroupTitle(app: String, packageName: String?) {
 private fun CodeItem(
     row: CodeRow,
     isExpanded: Boolean,
-    canRun: Boolean,
     lastRun: String?,
     onToggle: () -> Unit,
     onSend: (HandoverWay) -> Unit,
@@ -252,14 +250,11 @@ private fun CodeItem(
 
         if (row.isAutomatic) Small(stringResource(R.string.code_automatic))
         row.source?.let { Small(it) }
-        if (dial == null) {
-            Small(stringResource(R.string.code_no_format))
-            return@Column
-        }
-        if (!dial.isConfirmed) Small(stringResource(R.string.code_format_unconfirmed))
+        if (dial == null) Small(stringResource(R.string.code_no_format))
+        else if (!dial.isConfirmed) Small(stringResource(R.string.code_format_unconfirmed))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (canRun) FilledTonalButton(onClick = { onSend(HandoverWay.RUN) }) { Text(stringResource(R.string.code_run)) }
-            OutlinedButton(onClick = { onSend(HandoverWay.CLIPBOARD) }) { Text(stringResource(R.string.code_copy)) }
+            if (row.canRun) FilledTonalButton(onClick = { onSend(HandoverWay.RUN) }) { Text(stringResource(R.string.code_run)) }
+            if (dial != null) OutlinedButton(onClick = { onSend(HandoverWay.CLIPBOARD) }) { Text(stringResource(R.string.code_copy)) }
         }
         lastRun?.let { Text(it, Modifier.testTag("last-run"), style = MaterialTheme.typography.bodyMedium) }
     }
@@ -311,7 +306,7 @@ private fun LazyListScope.problems(problems: List<ProblemRow>) {
 @Composable
 private fun WarningDialog(pending: PendingHandover, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     var understood by remember(pending) { mutableStateOf(false) }
-    val code = pending.entry.dial?.text.orEmpty()
+    val code = pending.entry.dial?.text ?: pending.entry.found.code
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("warning"),

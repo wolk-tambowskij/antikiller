@@ -191,12 +191,19 @@ internal class Machine(val program: Program, val world: World, private val codeP
         observeCall(target?.owner?.type ?: call.owner, call.name, arguments)
         if (target != null) return invoke(target, arguments)
         val owner = dex.lineage(call.owner).last()
-        return library(owner, call.name, call.returnType, arguments)
+        return library(owner, call.name, call.returnType, arguments, call.parameterTypes)
     }
 
     /** Библиотечный метод. Ошибка в подмене не должна ронять разбор: результат просто неизвестен. */
-    fun library(owner: String, name: String, returnType: String, arguments: List<Value>): Value = try {
-        library.call(owner, name, returnType, arguments)
+    fun library(
+        owner: String,
+        name: String,
+        returnType: String,
+        arguments: List<Value>,
+        /** Объявленные типы параметров без самого объекта. Пусто: неизвестны, метод вызван через отражение. */
+        types: List<String> = emptyList(),
+    ): Value = try {
+        library.call(owner, name, returnType, arguments, types)
     } catch (e: Thrown) {
         throw e
     } catch (e: Stopped) {

@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.telecom.TelecomManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -19,10 +20,11 @@ import ru.antikiller.adb.shell.ShellCommand
 import ru.antikiller.adb.shell.ShellException
 import ru.antikiller.adb.shell.ShellExecutor
 import ru.antikiller.adb.shell.shellQuote
+import ru.antikiller.analyzer.codes.CodeEntry
 import java.util.concurrent.atomic.AtomicReference
 
-/** Последний код, переданный «Телефону», и чем это закончилось. */
-data class CodeRun(val number: String, val outcome: RunOutcome)
+/** Последний выполненный код ([CodeEntry.id]) и чем это закончилось. */
+data class CodeRun(val id: String, val outcome: RunOutcome)
 
 sealed interface RunOutcome {
     data object InProgress : RunOutcome
@@ -35,10 +37,15 @@ sealed interface RunOutcome {
 
     data object NoNewScreen : RunOutcome
     data class Opened(val packageName: String, val className: String) : RunOutcome
+
+    /** Экран открыт самим AntiKiller, код не набирался. */
+    data class OpenedDirectly(val packageName: String, val className: String) : RunOutcome
 }
 
 /**
- * Просит приложение «Телефон» выполнить код самому, как если бы его набрали на клавиатуре.
+ * Выполняет код. Если он только открывает экран, доступный другим приложениям, экран открывается
+ * сразу ([CodeScreens]). Остальные коды выполняет приложение «Телефон», как если бы их набрали на
+ * клавиатуре: код рассылает системный вызов, который Android принимает только от «Телефона».
  *
  * Номер, полученный от другого приложения, «Телефон» намеренно не выполняет: код ждёт в поле, а
  * кнопка вызова отправляет его оператору как USSD. Пометка «номер от другого приложения» снимается,
@@ -58,7 +65,10 @@ class CodeRunner(
     /** Готовое подключение или null. */
     private val shell: () -> ShellExecutor?,
 ) {
-    private val waiting = AtomicReference<String?>()
+    private class Waiting(val id: String, val number: String)
+
+    private val screens = CodeScreens(context)
+    private val waiting = AtomicReference<Waiting?>()
 
     @Volatile
     private var covered = CompletableDeferred<Unit>()
@@ -69,29 +79,38 @@ class CodeRunner(
 
     val hasPhoneApp: Boolean get() = dial("*#06#").resolveActivity(context.packageManager) != null
 
+    fun canRun(entry: CodeEntry): Boolean = numberOf(entry) != null || entry.found.opens?.let(screens::find) != null
+
     /** Вызывает только [CodeHandover]: проверка согласия стоит там. */
-    internal fun start(number: String): Boolean {
-        if (!hasPhoneApp || !NUMBER.matches(number)) return false
+    internal fun start(entry: CodeEntry): Boolean {
         // Передача прежнего кода не должна вклиниться в новую.
         job?.cancel()
-        waiting.set(number)
+        waiting.set(null)
+        val screen = entry.found.opens?.let(screens::find)
+        if (screen != null && open(screen)) {
+            val name = screen.component!!
+            mutableLast.value = CodeRun(entry.id, RunOutcome.OpenedDirectly(name.packageName, name.className))
+            return true
+        }
+        waiting.set(Waiting(entry.id, numberOf(entry) ?: return false))
         context.startActivity(Intent(context, HandoverActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         return true
     }
 
+    private fun numberOf(entry: CodeEntry): String? = entry.dial?.text?.takeIf { hasPhoneApp && NUMBER.matches(it) }
+
     /** Экран передачи открылся. false: передавать нечего. */
     internal fun onScreenOpened(): Boolean {
-        val number = waiting.getAndSet(null) ?: return false
+        val (id, number) = waiting.getAndSet(null)?.let { it.id to it.number } ?: return false
         covered = CompletableDeferred()
-        val isOpen = open(number.dropLast(1))
-        mutableLast.value = CodeRun(number, if (isOpen) RunOutcome.InProgress else RunOutcome.NotPassed)
+        val isOpen = openPhone(number.dropLast(1))
+        mutableLast.value = CodeRun(id, if (isOpen) RunOutcome.InProgress else RunOutcome.NotPassed)
         if (isOpen) job = scope.launch {
             // На разделённом экране «Телефон» ничего не закроет, а разрешение Android скоро истечёт.
             withTimeoutOrNull(COVER_MS) { covered.await() }
-            delay(SETTLE_MS)
-            val outcome = finish(number)
+            val outcome = finish(number, readyAt = SystemClock.elapsedRealtime() + SETTLE_MS)
             ensureActive()
-            mutableLast.value = CodeRun(number, outcome)
+            mutableLast.value = CodeRun(id, outcome)
         }
         return isOpen
     }
@@ -101,24 +120,27 @@ class CodeRunner(
         covered.complete(Unit)
     }
 
-    private suspend fun finish(number: String): RunOutcome {
+    private suspend fun finish(number: String, readyAt: Long): RunOutcome {
         val shell = shell()
         if (shell != null) try {
-            return finish(number, shell)
+            return finish(number, readyAt, shell)
         } catch (e: ShellException) {
             // Повторять вслепую нельзя: код мог уже выполниться.
             if (e.outcomeUnknown) return RunOutcome.Unchecked
         }
-        open(number)
+        waitUntil(readyAt)
+        openPhone(number)
         return RunOutcome.Unchecked
     }
 
-    private suspend fun finish(number: String, shell: ShellExecutor): RunOutcome {
+    private suspend fun finish(number: String, readyAt: Long, shell: ShellExecutor): RunOutcome {
         val before = focus(shell)
+        waitUntil(readyAt)
         val target = phoneApp()?.let(PackageName::parse)?.let { " -p ${shellQuote(it.value)}" }.orEmpty()
-        val result = shell.run(ShellCommand.change("am start -a ${Intent.ACTION_DIAL}$target -d ${shellQuote(address(number).toString())}"))
+        val address = shellQuote(address(number).toString())
+        val result = shell.run(ShellCommand.change("am start -a ${Intent.ACTION_DIAL} -f $PHONE_FLAGS$target -d $address"))
         if (result.exitCode != 0 || "Error:" in result.allOutput) {
-            open(number)
+            openPhone(number)
             return RunOutcome.Unchecked
         }
         // Дальше команды только читают, и обрыв связи уже ничего не испортит.
@@ -128,6 +150,8 @@ class CodeRunner(
             RunOutcome.Unchecked
         }
     }
+
+    private suspend fun waitUntil(time: Long) = delay(time - SystemClock.elapsedRealtime())
 
     private suspend fun opened(shell: ShellExecutor, before: List<String>): RunOutcome {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).resolveActivity(context.packageManager)?.packageName
@@ -144,8 +168,10 @@ class CodeRunner(
     private suspend fun focus(shell: ShellExecutor): List<FocusedWindow> =
         FocusedWindow.parse(shell.run(ShellCommand.read("dumpsys window | grep mCurrentFocus")).stdout)
 
-    private fun open(number: String): Boolean = try {
-        context.startActivity(dial(number).setPackage(phoneApp()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun openPhone(number: String) = open(dial(number).setPackage(phoneApp()).addFlags(PHONE_FLAGS))
+
+    private fun open(intent: Intent): Boolean = try {
+        context.startActivity(intent)
         true
     } catch (_: ActivityNotFoundException) {
         false
@@ -164,10 +190,13 @@ class CodeRunner(
 
     private companion object {
         val NUMBER = Regex("[0-9*#]{2,40}")
+
+        /** «Телефон» нужен здесь на мгновение, и в списке недавних приложений ему делать нечего. */
+        const val PHONE_FLAGS = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
         const val COVER_MS = 7_000L
 
-        /** «Телефон» запоминает показанный номер не сразу. Поторопиться значит оставить код в поле. */
-        const val SETTLE_MS = 1_500L
+        /** «Телефон» запоминает показанный номер в фоновой задаче. Поторопиться значит оставить код в поле. */
+        const val SETTLE_MS = 500L
         const val CHECK_MS = 700L
         const val CHECKS = 6
     }

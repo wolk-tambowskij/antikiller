@@ -1,6 +1,9 @@
 package ru.antikiller.analyzer.vm
 
 import ru.antikiller.analyzer.DeviceFact
+import ru.antikiller.analyzer.codes.CodeExtra
+import ru.antikiller.analyzer.codes.CodeIntent
+import ru.antikiller.analyzer.codes.ExtraKind
 
 /** Откуда взялось значение. Нужно, чтобы понять, от чего зависит условие. */
 internal sealed interface Origin {
@@ -99,11 +102,54 @@ internal class IntentContent(
     var data: Value = ZERO,
     var packageName: String? = null,
     var className: String? = null,
-    var extras: Extras = Extras(),
-)
+    val extras: Extras = Extras(),
+) {
+    var flags = 0
+    val categories = LinkedHashSet<String>()
+
+    /** false: в намерении есть то, чего здесь не видно, и повторить его точно нельзя. */
+    var isExact = true
+
+    /** @return null, если хоть что-то в намерении неизвестно */
+    fun repeatable(): CodeIntent? {
+        if (!isExact || !isKnown(action)) return null
+        val address = (data as? Instance)?.content as? UriText
+        if (address == null && !isNull(data) || address != null && textOf(address.text) == null) return null
+        return CodeIntent(
+            packageName, className, textOf(action), address?.let { textOf(it.text) }, categories.toList(), flags,
+            extras.repeatable() ?: return null,
+        )
+    }
+
+    private fun isKnown(text: Value) = isNull(text) || textOf(text) != null
+}
 
 /** Дополнительные данные намерения. Общие с `Bundle`, который из него достали. */
-internal class Extras : LinkedHashMap<String, Value>()
+internal class Extras : LinkedHashMap<String, Value>() {
+    /** Тип каждого значения: `true` и `1` в байт-коде неотличимы. */
+    val kinds = HashMap<String, ExtraKind?>()
+    var isExact = true
+
+    fun include(other: Extras) {
+        putAll(other)
+        kinds += other.kinds
+        isExact = isExact && other.isExact
+    }
+
+    fun repeatable(): List<CodeExtra>? {
+        if (!isExact) return null
+        return map { (name, value) ->
+            val kind = kinds[name] ?: return null
+            val text = when (kind) {
+                ExtraKind.TEXT -> textOf(value) ?: if (isNull(value)) null else return null
+                ExtraKind.INT -> (intOf(value) ?: return null).toString()
+                ExtraKind.LONG -> ((unwrap(value) as? LongValue) ?: return null).value.toString()
+                ExtraKind.BOOLEAN -> (intOf(value) ?: return null).let { it != 0 }.toString()
+            }
+            CodeExtra(name, kind, text)
+        }
+    }
+}
 
 /** Адрес `Uri` как текст. */
 internal class UriText(val text: Value)

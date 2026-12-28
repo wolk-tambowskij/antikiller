@@ -49,6 +49,23 @@ data class CodeTarget(
     val isOwn: Boolean = false,
 )
 
+enum class ExtraKind { TEXT, INT, LONG, BOOLEAN }
+
+@Serializable
+data class CodeExtra(val name: String, val kind: ExtraKind, val value: String?)
+
+/** Намерение, которым программа открывает экран: со всем содержимым, чтобы его можно было повторить. */
+@Serializable
+data class CodeIntent(
+    val packageName: String? = null,
+    val className: String? = null,
+    val action: String? = null,
+    val data: String? = null,
+    val categories: List<String> = emptyList(),
+    val flags: Int = 0,
+    val extras: List<CodeExtra> = emptyList(),
+)
+
 @Serializable
 data class FoundCode(
     val packageName: String,
@@ -68,6 +85,8 @@ data class FoundCode(
     /** Надписи, которые код показывает поверх экрана. */
     val messages: List<Localized> = emptyList(),
     val signals: List<Signal> = emptyList(),
+    /** Код только открывает этот экран. null: делает что-то ещё, или проследить удалось не всё. */
+    val opens: CodeIntent? = null,
     /** Оценка по коду программы, без словаря. */
     val autoRisk: Risk = Risk.UNVERIFIED,
 )

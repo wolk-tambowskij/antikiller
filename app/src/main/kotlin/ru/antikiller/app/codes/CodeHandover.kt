@@ -8,7 +8,7 @@ import ru.antikiller.analyzer.codes.CodeEntry
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class HandoverWay {
-    /** Код выполняет приложение «Телефон», без кнопки вызова. */
+    /** Код выполняется сразу: экран открывает сам AntiKiller, остальное делает приложение «Телефон». */
     RUN,
     CLIPBOARD,
 }
@@ -49,17 +49,20 @@ enum class HandoverResult {
 class CodeHandover(private val platform: Platform) {
 
     interface Platform {
-        /** @return false, если передать код некому */
-        fun run(number: String): Boolean
+        /** @return false, если выполнить код некому */
+        fun run(entry: CodeEntry): Boolean
         fun copy(text: String)
     }
 
     fun send(entry: CodeEntry, way: HandoverWay, consent: RiskConsent? = null): HandoverResult {
-        val dial = entry.dial ?: return HandoverResult.NO_FORMAT
+        val dial = entry.dial
+        // Чтобы открыть экран, знать способ набора не нужно.
+        if (dial == null && (way == HandoverWay.CLIPBOARD || entry.found.opens == null)) return HandoverResult.NO_FORMAT
         if (needsConsent(entry) && consent?.use(entry, way) != true) return HandoverResult.CONSENT_NEEDED
         when (way) {
-            HandoverWay.RUN -> if (!platform.run(dial.text)) return HandoverResult.NO_PHONE_APP
-            HandoverWay.CLIPBOARD -> platform.copy(dial.text)
+            HandoverWay.RUN ->
+                if (!platform.run(entry)) return if (dial == null) HandoverResult.NO_FORMAT else HandoverResult.NO_PHONE_APP
+            HandoverWay.CLIPBOARD -> platform.copy(dial!!.text)
         }
         return HandoverResult.DONE
     }
@@ -71,7 +74,7 @@ class CodeHandover(private val platform: Platform) {
 
 class AndroidHandover(private val context: Context, private val runner: CodeRunner) : CodeHandover.Platform {
 
-    override fun run(number: String): Boolean = runner.start(number)
+    override fun run(entry: CodeEntry): Boolean = runner.start(entry)
 
     override fun copy(text: String) =
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))

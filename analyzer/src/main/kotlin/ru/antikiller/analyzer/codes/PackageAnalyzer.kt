@@ -171,6 +171,8 @@ class PackageAnalyzer(
             targets = targets,
             messages = behaviour.messages.toList(),
             signals = signals.distinct(),
+            // Код, который здесь не действует, запускать в обход его условий нельзя.
+            opens = behaviour.opens.takeIf { behaviour.state == CodeState.ACTIVE },
             autoRisk = risk,
         )
     }

@@ -83,17 +83,24 @@ The search works without a connection. With one it is more accurate: Android hid
 from apps, and the shell user can read more of them. Codes that depend on a hidden property are marked
 **Condition not verified**.
 
+Once a connection is set up, the app opens on this tab.
+
 Tap a code to see its full description and the buttons.
 
-- **Run** opens the Phone app, which runs the code by itself. Do not tap the call button: it sends the code
-  to your operator.
+- **Run** opens the screen behind the code at once, without dialing anything. This is possible when the code
+  only opens a screen that other apps may open too. Other codes start a service, change a setting, open a closed
+  screen or belong to the Phone app itself. AntiKiller passes them to the Phone app, which runs them after a
+  second or two. Do not tap the
+  call button there: it sends the code to your operator.
 - **Copy** puts the code on the clipboard. Paste it into the empty number field of the Phone app.
 
-**Run** works with the Phone app by Google. If the code stays in the number field, your Phone app does not
-run codes received from other apps: clear the field and use **Copy**.
+Passing a code works with the Phone app by Google. If the code stays in the number field, your Phone app does
+not run codes received from other apps: clear the field and use **Copy**. A Phone app started this way is not
+shown among recent apps.
 
-Some codes work without opening a screen, and some do nothing on a particular phone. With a connection
-AntiKiller checks what happened and shows it under the buttons: which screen opened, or that none did.
+Some codes work without opening a screen, and some do nothing on a particular phone. AntiKiller
+shows the result under the buttons: the screen it opened itself or, for a code passed to the Phone app and with
+a connection, which screen appeared or that none did.
 
 **Source** names the app and the class that checks the code. For a code with an unknown purpose this is
 often the best hint: `DisableChargeHostHandle` speaks for itself.

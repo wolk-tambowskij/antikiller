@@ -4,6 +4,7 @@ import ru.antikiller.analyzer.Condition
 import ru.antikiller.analyzer.DeviceFact
 import ru.antikiller.analyzer.Localized
 import ru.antikiller.analyzer.Signal
+import ru.antikiller.analyzer.apk.ComponentKind
 import ru.antikiller.analyzer.vm.Budget
 import ru.antikiller.analyzer.vm.Choice
 import ru.antikiller.analyzer.vm.Launch
@@ -23,6 +24,8 @@ internal data class Behaviour(
     val isPartial: Boolean,
     /** Класс, который сравнивает набранный код с этим. null: не установлен. */
     val handler: String? = null,
+    /** Кроме этого экрана, код ничего не открывает и не меняет. */
+    val opens: CodeIntent? = null,
 ) {
     /** Не найдено ни одного действия. */
     fun isEmpty() = launches.isEmpty() && signals.isEmpty() && callbacks.isEmpty() && messages.isEmpty()
@@ -109,6 +112,14 @@ internal class Explorer(
         return effects(listOf(run(entry, needed, code)), idle, reached).copy(conditions = conditions)
     }
 
+    /** Экран, который код открывает во всех прогонах одинаково. null: он делает и что-то другое, или видно не всё. */
+    private fun opens(traces: List<Trace>, idle: Trace): CodeIntent? {
+        if (traces.any { it.isStopped || it.isOpaque || it.savesData }) return null
+        val only = traces.flatMapTo(HashSet()) { it.ownEffects() - idle.effects() }.singleOrNull()
+        val launch = (only as? Launch)?.takeIf { it.kind == ComponentKind.ACTIVITY } ?: return null
+        return traces.filter { launch in it.launches }.map { it.intents[launch] }.distinct().singleOrNull()
+    }
+
     private fun effects(traces: List<Trace>, idle: Trace, state: CodeState) = Behaviour(
         state = state,
         conditions = emptyList(),
@@ -117,6 +128,7 @@ internal class Explorer(
         callbacks = traces.flatMap { it.callbacks }.toSet() - idle.callbacks,
         messages = traces.flatMap { it.messages }.toSet() - idle.messages,
         isPartial = traces.any { it.isStopped || it.isOpaque },
+        opens = opens(traces, idle),
     )
 
     private fun conditions(facts: Map<DeviceFact, String>) = facts.map { (fact, value) ->

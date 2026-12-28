@@ -29,8 +29,8 @@ Shizuku adds its own permission for the connection between the two apps.
 - Nothing on the phone is changed without a tap by the owner. The exception is restoring the
   connection, which you allow while pairing.
 - The app never writes to system partitions, never uses exploits and never tries to obtain root.
-- The app never calls. After your tap a secret code goes to the Phone app, which runs it, or to the
-  clipboard. There is no `CALL_PHONE` permission, no simulated input and no accessibility service.
+- The app never calls. After your tap the screen behind a secret code opens, or the code goes to the
+  Phone app, which runs it, or to the clipboard. There is no `CALL_PHONE` permission, no simulated input and no accessibility service.
 - A code marked **Dangerous**, **Changes settings** or **Not verified** is neither run
   nor copied without a warning that you confirm each time. The ban is in `CodeHandover`, not only in the
   interface, and a unit test covers it.

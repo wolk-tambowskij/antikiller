@@ -68,11 +68,14 @@ internal class CodeTexts(private val context: Context) {
         RunOutcome.NotPassed -> context.getString(R.string.codes_phone_failed)
         RunOutcome.Unchecked -> context.getString(R.string.run_unchecked)
         RunOutcome.NoNewScreen -> context.getString(R.string.run_no_screen)
-        is RunOutcome.Opened -> {
-            val target = CodeTarget(ComponentKind.ACTIVITY, outcome.packageName, outcome.className, null, null, isOwn = false)
-            val screen = screenOf(target) ?: className(target) ?: outcome.packageName
-            "${context.getString(R.string.run_opened, screen)} ${context.getString(R.string.code_in_app, appName(outcome.packageName))}"
-        }
+        is RunOutcome.Opened -> opened(R.string.run_opened, outcome.packageName, outcome.className)
+        is RunOutcome.OpenedDirectly -> opened(R.string.run_opened_directly, outcome.packageName, outcome.className)
+    }
+
+    private fun opened(@StringRes text: Int, packageName: String, className: String): String {
+        val target = CodeTarget(ComponentKind.ACTIVITY, packageName, className, null, null, isOwn = false)
+        val screen = screenOf(target) ?: className(target) ?: packageName
+        return "${context.getString(text, screen)} ${context.getString(R.string.code_in_app, appName(packageName))}"
     }
 
     private fun action(target: CodeTarget): String {

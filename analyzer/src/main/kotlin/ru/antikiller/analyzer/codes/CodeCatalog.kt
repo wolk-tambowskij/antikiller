@@ -5,7 +5,7 @@ import ru.antikiller.analyzer.Risk
 /** Строка списка кодов: что нашли, как это набрать и чем это грозит. */
 data class CodeEntry(
     val found: FoundCode,
-    /** null: способ набора не установлен, выполнить код нельзя. */
+    /** null: способ набора не установлен. */
     val dial: DialString?,
     /** Запись словаря или null, если описание придётся строить по коду программы. */
     val known: CodeDictionary.Entry?,

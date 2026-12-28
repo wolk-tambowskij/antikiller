@@ -60,6 +60,100 @@ class HiddenCodesTest {
         assertNull(report.problem)
     }
 
+    /** Код `4242` с действием [body]; набранный код лежит в `v0`. */
+    private fun opens(vararg body: String, device: FakeDevice = FakeDevice(), app: TestApp = app()) = app.secretReceiver(
+        "Codes",
+        """
+        const-string v1, "4242"
+        invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+        move-result v1
+        if-eqz v1, :end
+        ${body.joinToString("\n")}
+        :end
+        """,
+    ).analyze(device).codes.single().opens
+
+    private val putCode = """
+        const-string v1, "code"
+        invoke-virtual {v5, v1, v0}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
+    """.trimIndent()
+
+    @Test
+    fun `a code that only opens a screen gives the whole intent`() {
+        val typed = """
+            const-string v1, "flag"
+            const/4 v2, 0x1
+            invoke-virtual {v5, v1, v2}, Landroid/content/Intent;->putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
+            const-string v1, "count"
+            invoke-virtual {v5, v1, v2}, Landroid/content/Intent;->putExtra(Ljava/lang/String;I)Landroid/content/Intent;
+            const/high16 v2, 0x10000000
+            invoke-virtual {v5, v2}, Landroid/content/Intent;->setFlags(I)Landroid/content/Intent;
+        """.trimIndent()
+        val (create, start) = open.lines().chunked(3).map { it.joinToString("\n") }
+        val expected = CodeIntent(
+            "com.example", "com.example.Info", flags = 0x10000000,
+            extras = listOf(
+                CodeExtra("code", ExtraKind.TEXT, "4242"), CodeExtra("flag", ExtraKind.BOOLEAN, "true"), CodeExtra("count", ExtraKind.INT, "1"),
+            ),
+        )
+        assertEquals(expected, opens(create, putCode, typed, start))
+        assertEquals(CodeIntent("com.example", "com.example.Info"), opens(open))
+
+        // Что делает сам экран, получив код, повторится, когда его откроют.
+        val screen = TestApp().receiver("Codes").activity("Info").type(
+            "Info", "Landroid/app/Activity;",
+            """
+            .method public onCreate(Landroid/os/Bundle;)V
+                .registers 4
+                const-string v0, "sys.test"
+                const-string v1, "1"
+                invoke-static {v0, v1}, Landroid/os/SystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
+                return-void
+            .end method
+            """,
+        )
+        assertEquals("com.example.Info", opens(create, putCode, start, app = screen)?.className)
+    }
+
+    @Test
+    fun `a code that does more than open a known screen gives no intent`() {
+        val (create, start) = open.lines().chunked(3).map { it.joinToString("\n") }
+        val sets = """
+            const-string v1, "sys.test"
+            invoke-static {v1, v1}, Landroid/os/SystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
+        """.trimIndent()
+        val saves = """
+            const/4 v1, 0x0
+            invoke-interface {v1}, Landroid/content/SharedPreferences${'$'}Editor;->apply()V
+        """.trimIndent()
+        val unknownExtra = """
+            const-string v1, "time"
+            invoke-static {}, Landroid/os/SystemClock;->elapsedRealtime()J
+            move-result-wide v2
+            invoke-virtual {v5, v1, v2, v3}, Landroid/content/Intent;->putExtra(Ljava/lang/String;J)Landroid/content/Intent;
+        """.trimIndent()
+        assertNull(opens(sets, open), "меняет свойство")
+        assertNull(opens(saves, open), "записывает свои данные")
+        assertNull(opens(create, unknownExtra, start), "значение неизвестно")
+        assertNull(opens(open, "invoke-virtual {p1, v5}, Landroid/content/Context;->startService(Landroid/content/Intent;)Landroid/content/ComponentName;"))
+
+        val otherVariant = app().secretReceiver(
+            "Codes",
+            """
+            ${property("ro.vendor", "acme")}
+            if-eqz v1, :end
+            const-string v1, "4242"
+            invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+            move-result v1
+            if-eqz v1, :end
+            $open
+            :end
+            """,
+        )
+        assertNull(otherVariant.analyze().codes.single().opens, "код здесь не действует")
+        assertEquals("com.example.Info", otherVariant.analyze(FakeDevice(mapOf("ro.vendor" to "acme"))).codes.single().opens?.className)
+    }
+
     @Test
     fun `switch over string hash with an obfuscated comparison`() {
         val keys = listOf("100", "200").map { it to it.hashCode() }

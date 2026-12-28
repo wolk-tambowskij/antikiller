@@ -1,9 +1,13 @@
 package ru.antikiller.app
 
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.antikiller.adb.connect.ConnectionState
@@ -20,6 +24,9 @@ import kotlin.time.Duration.Companion.seconds
 /** Настоящий adbd эмулятора на 127.0.0.1:5555, порт открывает ci/emulator-tests.sh. */
 @RunWith(AndroidJUnit4::class)
 class TcpConnectionTest {
+    @get:Rule
+    val screen = createEmptyComposeRule()
+
     private val manager get() = app.graph.connection.manager
 
     @Before
@@ -62,6 +69,16 @@ class TcpConnectionTest {
         manager.disconnect()
         assertEquals(ConnectionState.Connected(MethodKind.ADB_TCP, 2000), manager.connect(interactive = false))
     }
+
+    @Test
+    fun appOpensOnCodesOnlyWhenConnected() {
+        ActivityScenario.launch(MainActivity::class.java).use { assertOpens("codes") }
+        manager.disconnect()
+        ActivityScenario.launch(MainActivity::class.java).use { assertOpens("status") }
+    }
+
+    private fun assertOpens(tag: String) =
+        screen.waitUntil(30_000) { screen.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
     fun shellHasItsUsualRights() = runBlocking {

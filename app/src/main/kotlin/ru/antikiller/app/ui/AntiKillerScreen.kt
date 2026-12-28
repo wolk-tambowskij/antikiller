@@ -34,8 +34,9 @@ private enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val i
 
 /** Нижняя панель на телефоне, боковая на планшете, раскладном и в альбомной ориентации. */
 @Composable
-fun AntiKillerScreen() {
-    var tab by rememberSaveable { mutableStateOf(Tab.CONNECTION) }
+fun AntiKillerScreen(start: StartViewModel) {
+    var chosen by rememberSaveable { mutableStateOf<Tab?>(null) }
+    val tab = chosen ?: if (start.opensCodes) Tab.CODES else Tab.CONNECTION
     BoxWithConstraints {
         val wide = maxWidth >= 600.dp
         Scaffold(
@@ -44,7 +45,7 @@ fun AntiKillerScreen() {
                     Tab.entries.forEach {
                         NavigationBarItem(
                             selected = tab == it,
-                            onClick = { tab = it },
+                            onClick = { chosen = it },
                             icon = { Icon(painterResource(it.icon), contentDescription = null) },
                             label = { Text(stringResource(it.title)) },
                         )
@@ -57,7 +58,7 @@ fun AntiKillerScreen() {
                     Tab.entries.forEach {
                         NavigationRailItem(
                             selected = tab == it,
-                            onClick = { tab = it },
+                            onClick = { chosen = it },
                             icon = { Icon(painterResource(it.icon), contentDescription = null) },
                             label = { Text(stringResource(it.title)) },
                         )

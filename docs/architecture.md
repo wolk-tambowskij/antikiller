@@ -112,14 +112,23 @@ about changes. Files the app cannot read are copied over the connection, if ther
 `CodeHandover` is the only way out for a code. It refuses a risky one without a `RiskConsent`, which is
 created by the confirmation button, fits one code and one action, and works once.
 
-**Running a code.** A Phone app deliberately does not run a code received from another app: it waits in the
+**Running a code.** If all a code does is open one screen, there is nothing to dial. The interpreter keeps the
+whole intent: address, action, data, flags and extras. `FoundCode.opens` holds it only when the code works on
+this firmware, does nothing else and every value in the intent is known. `CodeScreens` then checks that the
+screen is exported and needs no permission, and `CodeRunner` starts it from AntiKiller. Some screens are closed to
+other apps, for example the one behind `4636` on Android 11 and newer.
+
+Everything else goes through the Phone app. The system call that broadcasts a code,
+`TelephonyManager.sendDialerSpecialCode`, is accepted only from the default Phone app, so it cannot be moved
+into AntiKiller. A Phone app deliberately does not run a code received from another app: it waits in the
 number field, and the call button sends it to the operator. The mark “filled by another app” is cleared when
 the field becomes empty, and Google's Phone app empties the field before showing the next number it receives.
 So `CodeRunner` sends two `ACTION_DIAL` intents: the code without its last character, which means nothing, and
 then the whole code. Android forbids starting activities from the background, and by the second intent the
 Phone app covers AntiKiller. Without a connection the short-lived `HandoverActivity` gives the ten-second
 grace period Android allows; with a connection the second intent is sent by shell, which has no such limit,
-and the focused window is compared before and after. The shell cannot send `SECRET_CODE` broadcasts itself:
+and the focused window is compared before and after. Half a second between the two is needed because the Phone app
+remembers the first number in a background task. The Phone app is excluded from recent apps. The shell cannot send `SECRET_CODE` broadcasts itself:
 they are protected since Android 13.
 
 ## Firmware-specific data

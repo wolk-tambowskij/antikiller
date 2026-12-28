@@ -40,6 +40,8 @@ data class CodeRow(
     val source: String?,
     /** Описания в словаре нет, оно построено по программе. */
     val isAutomatic: Boolean,
+    /** Есть чем выполнить: доступен экран, который открывает код, или приложение «Телефон». */
+    val canRun: Boolean = false,
 ) {
     val isOtherVariant get() = entry.found.state == CodeState.OTHER_VARIANT
 
@@ -59,7 +61,7 @@ data class CodesContent(
     val scan: SavedScan?,
 )
 
-data class ShownRun(val number: String, val text: String)
+data class ShownRun(val id: String, val text: String)
 
 /** Предупреждение, на которое владелец ещё не ответил. */
 data class PendingHandover(val entry: CodeEntry, val way: HandoverWay, val warning: List<String>)
@@ -78,7 +80,7 @@ class CodesViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Последний выполненный код и что из этого вышло. */
     val lastRun: StateFlow<ShownRun?> = combine(graph.codeRunner.last, configuration.filterNotNull()) { run, configuration ->
         val texts = CodeTexts(app.createConfigurationContext(configuration))
-        run?.let { texts.outcome(it.outcome) }?.let { ShownRun(run.number, it) }
+        run?.let { texts.outcome(it.outcome) }?.let { ShownRun(run.id, it) }
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_MS), null)
 
     val isConnected: StateFlow<Boolean> = graph.connection.manager.state.map { it is ConnectionState.Connected }
@@ -156,6 +158,7 @@ class CodesViewModel(private val app: Application) : AndroidViewModel(app) {
                 state = texts.state(entry),
                 source = texts.source(entry),
                 isAutomatic = entry.known == null,
+                canRun = graph.codeRunner.canRun(entry),
             )
         }
         val order = compareBy<CodeRow>(

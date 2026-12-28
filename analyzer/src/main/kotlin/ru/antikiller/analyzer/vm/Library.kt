@@ -5,6 +5,7 @@ import ru.antikiller.analyzer.Localized
 import ru.antikiller.analyzer.SignalKind
 import ru.antikiller.analyzer.apk.ComponentKind
 import ru.antikiller.analyzer.apk.DexClasses
+import ru.antikiller.analyzer.codes.ExtraKind
 import ru.antikiller.analyzer.codes.SignalRules
 
 /**
@@ -17,17 +18,25 @@ internal class Library(private val machine: Machine) {
     private val trace get() = machine.trace
     private val followed = HashSet<String>()
 
-    fun call(owner: String, name: String, returnType: String, args: List<Value>): Value =
-        launch(name, args)
-            ?: basics(owner, name, args)
+    fun call(owner: String, name: String, returnType: String, args: List<Value>, types: List<String>): Value {
+        if (savesData(owner, name)) trace.savesData()
+        return launch(name, args)
+            ?: basics(owner, name, args, types)
             ?: strings(owner, name, args)
             ?: system(owner, name, args)
-            ?: intents(owner, name, args)
+            ?: intents(owner, name, args, types)
             ?: collections(owner, name, args)
             ?: reflection(owner, name, args)
             ?: files(owner, name, args)
             ?: tasks(owner, name, args)
             ?: otherwise(owner, returnType, args)
+    }
+
+    private fun savesData(owner: String, name: String) = when (owner) {
+        "Landroid/content/SharedPreferences\$Editor;" -> name == "apply" || name == "commit"
+        "Landroid/content/ContentResolver;" -> name in PROVIDER_CHANGES
+        else -> false
+    }
 
     /**
      * Неизменяемые коллекции Guava лежат внутри приложения и устроены как хэш-таблицы: по ним не видно, с чем
@@ -65,12 +74,12 @@ internal class Library(private val machine: Machine) {
         val kind = LAUNCHES[name] ?: return null
         val intent = args.firstNotNullOfOrNull { intentOf(it) }
         if (intent == null) {
-            trace.launches += Launch(kind, null, null, null)
+            trace.launched(Launch(kind, null, null, null), null)
             return Unknown("Landroid/content/ComponentName;")
         }
         val action = textOf(intent.action)
         action?.let { SignalRules.ofString(it) }?.let { (signal, what) -> machine.signal(signal, what) }
-        trace.launches += Launch(kind, intent.packageName, intent.className, action)
+        trace.launched(Launch(kind, intent.packageName, intent.className, action), intent.repeatable())
         follow(kind, intent, args)
         return Unknown("Landroid/content/ComponentName;")
     }
@@ -85,7 +94,7 @@ internal class Library(private val machine: Machine) {
         if (!machine.isFromApp(type)) return
         val carrier = args.first { intentOf(it) != null }
         when (kind) {
-            ComponentKind.ACTIVITY -> {
+            ComponentKind.ACTIVITY -> trace.insideScreen {
                 val activity = machine.create(type)
                 (activity as? Instance)?.content = ActivityContent(carrier)
                 machine.callByName(activity, "onCreate", ZERO)
@@ -110,7 +119,7 @@ internal class Library(private val machine: Machine) {
 
     // region Общие методы объектов
 
-    private fun basics(owner: String, name: String, args: List<Value>): Value? {
+    private fun basics(owner: String, name: String, args: List<Value>, types: List<String>): Value? {
         val self = args.firstOrNull()
         when {
             name == "equals" && args.size == 2 -> return machine.equal(args[0], args[1])
@@ -121,7 +130,7 @@ internal class Library(private val machine: Machine) {
             name == "ordinal" && owner == "Ljava/lang/Enum;" -> return (self as? Instance)?.fields?.get(ENUM_ORDINAL)
             name == "valueOf" && owner == "Ljava/lang/Enum;" -> return enumConstant(args)
         }
-        if (name == "<init>") return construct(owner, args)
+        if (name == "<init>") return construct(owner, args, types)
         when (owner) {
             "Ljava/util/Objects;" -> return when (name) {
                 "requireNonNull", "requireNonNullElse" -> self
@@ -171,7 +180,7 @@ internal class Library(private val machine: Machine) {
         }
     }
 
-    private fun construct(owner: String, args: List<Value>): Value? {
+    private fun construct(owner: String, args: List<Value>, types: List<String>): Value? {
         val self = args[0] as? Instance ?: return ZERO
         val first = args.getOrNull(1)?.let(::unwrap)
         when (owner) {
@@ -183,7 +192,7 @@ internal class Library(private val machine: Machine) {
                 args.getOrNull(1)?.let { self.fields[ENUM_NAME] = it }
                 args.getOrNull(2)?.let { self.fields[ENUM_ORDINAL] = it }
             }
-            "Landroid/content/Intent;" -> self.content = newIntent(args.drop(1))
+            "Landroid/content/Intent;" -> self.content = newIntent(args.drop(1), types)
             "Landroid/os/Bundle;" -> self.content = Extras()
             "Landroid/content/ComponentName;" -> self.content = component(args.drop(1))
             "Ljava/io/File;" -> self.content = path(args.drop(1))?.let(::FilePath)
@@ -533,9 +542,9 @@ internal class Library(private val machine: Machine) {
 
     // region Намерения и адреса
 
-    private fun newIntent(args: List<Value>): IntentContent {
+    private fun newIntent(args: List<Value>, types: List<String>): IntentContent {
         val content = IntentContent()
-        for (arg in args) {
+        for ((index, arg) in args.withIndex()) {
             val value = unwrap(arg)
             when {
                 value is ClassValue -> {
@@ -550,8 +559,13 @@ internal class Library(private val machine: Machine) {
                     content.data = source.data
                     content.packageName = source.packageName
                     content.className = source.className
-                    content.extras.putAll(source.extras)
+                    content.extras.include(source.extras)
+                    content.flags = source.flags
+                    content.categories += source.categories
+                    content.isExact = source.isExact
                 }
+                // Контекст на намерение не влияет, а любой другой неизвестный аргумент делает его неточным.
+                !isNull(arg) && types.getOrNull(index) != CONTEXT -> content.isExact = false
             }
         }
         return content
@@ -568,7 +582,7 @@ internal class Library(private val machine: Machine) {
         return ComponentContent(packageName, className)
     }
 
-    private fun intents(owner: String, name: String, args: List<Value>): Value? {
+    private fun intents(owner: String, name: String, args: List<Value>, types: List<String>): Value? {
         val self = args.firstOrNull()
         val content = (self as? Instance)?.content
         when (owner) {
@@ -578,13 +592,13 @@ internal class Library(private val machine: Machine) {
                 "getClassName" -> content.className?.let { Text(it) }
                 else -> null
             }
-            "Landroid/os/BaseBundle;", "Landroid/os/Bundle;" -> if (content is Extras) return extras(self, content, name, args)
-            "Landroid/content/Intent;" -> if (content is IntentContent) return intent(self, content, name, args)
+            "Landroid/os/BaseBundle;", "Landroid/os/Bundle;" -> if (content is Extras) return extras(self, content, name, args, types)
+            "Landroid/content/Intent;" -> if (content is IntentContent) return intent(self, content, name, args, types)
         }
         return null
     }
 
-    private fun intent(self: Instance, content: IntentContent, name: String, args: List<Value>): Value? {
+    private fun intent(self: Instance, content: IntentContent, name: String, args: List<Value>, types: List<String>): Value? {
         when (name) {
             "getAction" -> return content.action
             "getData" -> return content.data
@@ -596,32 +610,67 @@ internal class Library(private val machine: Machine) {
                 Instance("Landroid/content/ComponentName;", ComponentContent(content.packageName, it))
             } ?: ZERO
             "setAction" -> content.action = args[1]
-            "setData", "setDataAndNormalize", "setDataAndType" -> content.data = args[1]
-            "setPackage" -> content.packageName = textOf(args[1])
+            "setData", "setDataAndNormalize" -> content.data = args[1]
+            "setDataAndType" -> {
+                content.data = args[1]
+                content.isExact = false
+            }
+            "setPackage" -> {
+                content.packageName = textOf(args[1])
+                if (content.packageName == null && !isNull(args[1])) content.isExact = false
+            }
             "setClass", "setClassName", "setComponent" -> {
                 val component = (args[1] as? Instance)?.content as? ComponentContent ?: component(args.drop(1))
                 content.packageName = component.packageName
                 content.className = component.className
+                if (component.className == null) content.isExact = false
             }
-            "putExtras" -> ((args[1] as? Instance)?.content as? Extras)?.let { content.extras.putAll(it) }
-            else -> return extras(self, content.extras, name, args)
-                ?: if (name.startsWith("set") || name.startsWith("add")) self else null
+            "setFlags", "addFlags" -> {
+                val flags = intOf(args[1])
+                if (flags == null) content.isExact = false
+                else content.flags = if (name == "addFlags") content.flags or flags else flags
+            }
+            "addCategory" -> textOf(args[1])?.let { content.categories += it } ?: run { content.isExact = false }
+            "putExtras" -> ((args[1] as? Instance)?.content as? Extras)?.let(content.extras::include) ?: run { content.isExact = false }
+            else -> {
+                extras(self, content.extras, name, args, types)?.let { return it }
+                if (!INTENT_CHANGES.containsMatchIn(name)) return null
+                content.isExact = false
+            }
         }
         return self
     }
 
-    private fun extras(self: Instance, extras: Extras, name: String, args: List<Value>): Value? {
+    private fun extras(self: Instance, extras: Extras, name: String, args: List<Value>, types: List<String>): Value? {
         val key = args.getOrNull(1)?.let(::textOf)
+        val isPut = name.startsWith("put")
+        if (isPut && (key == null || args.size != 3) || name == "clear" || name.startsWith("remove")) extras.isExact = false
         return when {
             key == null -> null
-            name.startsWith("put") -> {
+            isPut -> {
                 extras[key] = args[2]
+                extras.kinds[key] = extraKind(name, types)
                 self
             }
             name == "hasExtra" || name == "containsKey" -> bool(key in extras)
             name.startsWith("get") -> extras[key] ?: args.getOrNull(2) ?: ZERO
             else -> null
         }
+    }
+
+    private fun extraKind(name: String, types: List<String>): ExtraKind? = when (name) {
+        "putExtra" -> when (types.getOrNull(1)) {
+            Machine.STRING, "Ljava/lang/CharSequence;" -> ExtraKind.TEXT
+            "I" -> ExtraKind.INT
+            "J" -> ExtraKind.LONG
+            "Z" -> ExtraKind.BOOLEAN
+            else -> null
+        }
+        "putString", "putCharSequence" -> ExtraKind.TEXT
+        "putInt" -> ExtraKind.INT
+        "putLong" -> ExtraKind.LONG
+        "putBoolean" -> ExtraKind.BOOLEAN
+        else -> null
     }
 
     private fun uri(name: String, args: List<Value>): Value? {
@@ -1047,6 +1096,8 @@ internal class Library(private val machine: Machine) {
             "Ljava/util/HashMap;", "Ljava/util/LinkedHashMap;", "Ljava/util/TreeMap;", "Ljava/util/concurrent/ConcurrentHashMap;",
             "Landroid/util/ArrayMap;", "Landroid/util/SparseArray;", "Ljava/util/Hashtable;",
         )
+        private val PROVIDER_CHANGES = setOf("insert", "update", "delete", "bulkInsert", "applyBatch", "call")
+        private val INTENT_CHANGES = Regex("^(set|add|remove|replace|fill)")
         private val LAUNCHES = buildMap {
             for (name in listOf("startActivity", "startActivityAsUser", "startActivityForResult", "startActivityIfNeeded")) put(name, ComponentKind.ACTIVITY)
             for (name in listOf("startService", "startForegroundService", "startServiceAsUser", "bindService", "startForegroundServiceAsUser")) put(name, ComponentKind.SERVICE)

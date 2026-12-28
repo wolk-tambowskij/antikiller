@@ -65,6 +65,9 @@ class ReferenceApkTest {
         )
         assertEquals(emptySet(), report.codes(CodeState.CONDITION_UNVERIFIED))
 
+        // Эти коды AntiKiller выполняет сам, без «Телефона»: они только открывают экран.
+        assertEquals(expected - "8808, 43986, 43987, 272285, 8814, 267934".codes(), report.codes.filter { it.opens != null }.map { it.code }.toSet())
+
         // Без словаря все опасные коды должны остаться опасными, а меняющие настройки не сойти за просмотр.
         val auto = report.codes.associate { it.code to it.autoRisk }
         for (code in DANGER) assertEquals(Risk.DANGER, auto[code], code)
@@ -114,6 +117,7 @@ class ReferenceApkTest {
         assertEquals("2002", code.code)
         assertEquals(CodeState.ACTIVE, code.state)
         assertEquals(Risk.DANGER, code.autoRisk)
+        assertEquals("com.pri.pcbafeaturex.item.demo.DemoModeActivity", code.opens?.className)
         assertNull(report.problem)
     }
 

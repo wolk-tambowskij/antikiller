@@ -11,9 +11,12 @@ import ru.antikiller.analyzer.Risk
 import ru.antikiller.analyzer.Signal
 import ru.antikiller.analyzer.SignalKind
 import ru.antikiller.analyzer.apk.ComponentKind
+import ru.antikiller.analyzer.codes.CodeExtra
+import ru.antikiller.analyzer.codes.CodeIntent
 import ru.antikiller.analyzer.codes.CodeSource
 import ru.antikiller.analyzer.codes.CodeState
 import ru.antikiller.analyzer.codes.CodeTarget
+import ru.antikiller.analyzer.codes.ExtraKind
 import ru.antikiller.analyzer.codes.FoundCode
 import ru.antikiller.analyzer.codes.PackageProblem
 import ru.antikiller.analyzer.codes.PackageReport
@@ -35,6 +38,7 @@ class ScanCacheTest {
                 listOf(CodeTarget(ComponentKind.ACTIVITY, "com.example", "Info", null, Localized("Сведения", "Info"), true)),
                 listOf(Localized("Готово", "Done")),
                 listOf(Signal(SignalKind.FACTORY_RESET, "Info", "wipe", 1)),
+                CodeIntent("com.example", "Info", extras = listOf(CodeExtra("a", ExtraKind.TEXT, null), CodeExtra("b", ExtraKind.LONG, "7"))),
                 Risk.DANGER,
             ),
         ),

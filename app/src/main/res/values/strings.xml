@@ -146,12 +146,13 @@
     <string name="codes_other_variants_text">Present in the program but inactive on this phone.</string>
     <string name="codes_nothing">Nothing found.</string>
     <string name="codes_standard">Standard</string>
-    <string name="codes_no_phone_app">This device has no Phone app, so codes can only be copied. Paste the code into an app that can dial numbers.</string>
+    <string name="codes_no_phone_app">This device has no Phone app, so most codes can only be copied. Paste the code into an app that can dial numbers.</string>
     <string name="codes_phone_failed">The Phone app did not accept the code. Copy it and paste it into the number field.</string>
     <string name="code_run">Run</string>
     <string name="code_copy">Copy</string>
     <string name="code_copied">Code copied</string>
     <string name="run_opened">The “%1$s” screen opened.</string>
+    <string name="run_opened_directly">AntiKiller opened the “%1$s” screen itself, without dialing the code.</string>
     <string name="run_no_screen">The code was passed on, but no new screen appeared. If the code is still in the number field, the Phone app did not run it: copy the code, clear the field and paste. If the field is empty, the code worked without a screen or is not supported here.</string>
     <string name="run_unchecked">The code was passed on. If it is still in the number field, the Phone app did not run it: copy the code, clear the field and paste.</string>
     <string name="code_no_format">How to dial this code is unknown.</string>

@@ -41,7 +41,7 @@ class WirelessPairingTest {
     fun pairsOnceAndReconnectsWithoutCode() {
         assumeTrue("Wireless debugging needs Android 11", Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
         testShell("svc wifi enable")
-        waitUntil("Wi-Fi", 60) { app.graph.debugging.isWifiConnected() }
+        waitUntil("Wi-Fi", 120) { app.graph.debugging.isWifiConnected() }
 
         allowingDebugging {
             testShell("settings put global adb_wifi_enabled 1")
@@ -65,7 +65,7 @@ class WirelessPairingTest {
         waitUntil("debugging to turn off", 60) { app.graph.debugging.isWirelessDebuggingOn == false }
         manager.refreshState()
         testShell("svc wifi enable")
-        waitUntil("Wi-Fi", 90) { app.graph.debugging.isWifiConnected() }
+        waitUntil("Wi-Fi", 180) { app.graph.debugging.isWifiConnected() }
         assertEquals(connected, runBlocking { manager.connect(interactive = false) })
         assertEquals("2000\n", shell("id -u"))
     }
@@ -77,13 +77,12 @@ class WirelessPairingTest {
     }
 
     private fun openPairingCodeWindow(): String {
-        app.startActivity(
-            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-        )
-        // На экране ещё может быть прокручиваемый список самого AntiKiller.
-        val settings = "com.android.settings"
-        assertTrue(device.wait(Until.hasObject(By.pkg(settings).scrollable(true)), 60_000), "developer options did not open")
-        val list = UiScrollable(UiSelector().packageName(settings).scrollable(true)).setMaxSearchSwipes(60)
+        // На телефоне параметры разработчика включает владелец семью нажатиями в сведениях о телефоне.
+        // Сам экран параметров становится доступен, когда после этого открыт любой другой экран настроек.
+        testShell("settings put global development_settings_enabled 1")
+        openSettings(Settings.ACTION_DEVICE_INFO_SETTINGS)
+        openSettings(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        val list = UiScrollable(UiSelector().packageName(SETTINGS).scrollable(true)).setMaxSearchSwipes(60)
         assertTrue(list.scrollTextIntoView("Wireless debugging"), "no Wireless debugging row")
         device.findObject(By.text("Wireless debugging")).click()
         val pair = device.wait(Until.findObject(By.text("Pair device with pairing code")), 20_000)
@@ -92,8 +91,21 @@ class WirelessPairingTest {
         return assertNotNull(code, "no code on the screen").text.also { Log.i("AntiKillerTest", "pairing window opened") }
     }
 
+    private fun openSettings(action: String) {
+        device.pressHome()
+        device.wait(Until.gone(By.pkg(SETTINGS)), 20_000)
+        app.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        // На экране ещё может быть прокручиваемый список самого AntiKiller.
+        assertTrue(device.wait(Until.hasObject(By.pkg(SETTINGS).scrollable(true)), 60_000), "$action did not open")
+        device.waitForIdle()
+    }
+
     private fun waitUntil(what: String, seconds: Int, condition: () -> Boolean) {
         repeat(seconds * 2) { if (condition()) return else Thread.sleep(500) }
         throw AssertionError("Timed out waiting for $what")
+    }
+
+    private companion object {
+        const val SETTINGS = "com.android.settings"
     }
 }

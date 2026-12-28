@@ -3,6 +3,7 @@ package ru.antikiller.app.codes
 import org.junit.Test
 import ru.antikiller.analyzer.Risk
 import ru.antikiller.analyzer.codes.CodeEntry
+import ru.antikiller.analyzer.codes.CodeIntent
 import ru.antikiller.analyzer.codes.CodeSource
 import ru.antikiller.analyzer.codes.DialString
 import ru.antikiller.analyzer.codes.FoundCode
@@ -13,7 +14,10 @@ class CodeHandoverTest {
 
     private class Platform(var hasPhoneApp: Boolean = true) : CodeHandover.Platform {
         val sent = ArrayList<String>()
-        override fun run(number: String) = hasPhoneApp.also { if (it) sent += "run $number" }
+        override fun run(entry: CodeEntry): Boolean {
+            val way = entry.dial?.text?.takeIf { hasPhoneApp } ?: entry.found.opens?.className ?: return false
+            return sent.add("run $way")
+        }
         override fun copy(text: String) { sent += "copy $text" }
     }
 
@@ -56,6 +60,17 @@ class CodeHandoverTest {
         assertEquals(HandoverResult.CONSENT_NEEDED, handover.send(entry(Risk.UNVERIFIED, "11"), HandoverWay.CLIPBOARD, consent()))
         assertEquals(HandoverResult.CONSENT_NEEDED, handover.send(entry(Risk.DANGER), HandoverWay.CLIPBOARD, consent()))
         assertTrue(platform.sent.isEmpty())
+    }
+
+    @Test
+    fun `screen opens without a dial format, but not without consent`() {
+        val found = FoundCode("com.example", 1, "9914", CodeSource.HIDDEN, opens = CodeIntent("com.example", "com.example.Info"))
+        val entry = CodeEntry(found, dial = null, known = null, risk = Risk.UNVERIFIED)
+        assertEquals(HandoverResult.CONSENT_NEEDED, handover.send(entry, HandoverWay.RUN))
+        assertEquals(HandoverResult.NO_FORMAT, handover.send(entry, HandoverWay.CLIPBOARD))
+        assertTrue(platform.sent.isEmpty())
+        assertEquals(HandoverResult.DONE, handover.send(entry, HandoverWay.RUN, RiskConsent.givenByOwner(entry, HandoverWay.RUN)))
+        assertEquals(listOf("run com.example.Info"), platform.sent)
     }
 
     @Test

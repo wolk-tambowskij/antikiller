@@ -1,5 +1,6 @@
 package ru.antikiller.app
 
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -29,7 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** Поиск кодов в системном образе и выполнение их через настоящее приложение «Телефон». */
+/** Поиск кодов в системном образе и настоящее их выполнение: сразу или через приложение «Телефон». */
 @RunWith(AndroidJUnit4::class)
 class CodesTest {
     @get:Rule
@@ -102,7 +103,10 @@ class CodesTest {
         screen.onNodeWithTag("codes").performScrollToNode(hasText(text(R.string.code_run)))
     }
 
-    /** «Телефон» Google выполняет код и показывает [result], «Телефон» из AOSP оставляет код целиком в поле номера. */
+    /**
+     * На экране [result], если код выполнен AntiKiller или «Телефоном» Google. «Телефон» из AOSP оставляет
+     * код целиком в поле номера.
+     */
     private fun assertPassed(code: String, result: BySelector) {
         val field = By.res(Pattern.compile(".*:id/digits"))
         val deadline = SystemClock.uptimeMillis() + WAIT_MS
@@ -117,6 +121,11 @@ class CodesTest {
                 null
             }
         }
+        // Верны разные исходы: экран открыт сразу, код выполнен «Телефоном» или остался в поле. Какой из них
+        // был, должно быть видно по журналу сборки.
+        val outcome = if (device.hasObject(result)) "выполнен" else "остался в поле номера"
+        val way = screen.activity.graph.codeRunner.last.value?.outcome
+        instrumentation.sendStatus(0, Bundle().apply { putString("code", "$code $outcome, $way") })
         device.pressHome()
     }
 
