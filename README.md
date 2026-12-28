@@ -12,8 +12,8 @@ The app is being built in stages. Only what is marked as ready exists in the cod
 
 | Part | What it does | Status |
 |---|---|---|
-| Connection | Wireless debugging with a one-time code, ADB over TCP, Shizuku, root; command journal | Implemented, awaiting a check on the reference phone |
-| Secret codes | Finds dialer codes such as `*#*#1234#*#*` in system apps, explains them, passes a code to the dialer | Planned, stages 2 and 3 |
+| Connection | Wireless debugging with a one-time code, ADB over TCP, Shizuku, root; command journal | Ready, checked on a real phone |
+| Secret codes | Finds dialer codes such as `*#*#1234#*#*` in system apps, explains them, passes a code to the dialer | Implemented, awaiting a check on a real phone |
 | Killers | Finds and reversibly disables firmware components that kill background apps, resets the hidden process limit | Planned, stage 4 |
 | Exception lists | Edits battery and vendor exception lists, produces a firmware report | Planned, stage 5 |
 
@@ -31,6 +31,9 @@ The app is being built in stages. Only what is marked as ready exists in the cod
 - [Privacy and safety](docs/privacy-and-safety.md): permissions, data, limits the app sets for itself
 
 ## Third-party code
+
+Secret codes are found with [smali/dexlib2](https://github.com/google/smali) and
+[ARSCLib](https://github.com/REAndroid/ARSCLib).
 
 The mDNS search and the idea of typing the pairing code in a notification reply come from
 [Shizuku](https://github.com/RikkaApps/Shizuku), Apache License 2.0. See [NOTICE](NOTICE) and

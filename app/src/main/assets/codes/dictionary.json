@@ -1,0 +1,588 @@
+{
+  "entries": [
+    {
+      "packageName": "*",
+      "codes": [
+        "*#06#"
+      ],
+      "risk": "view",
+      "name": {
+        "ru": "IMEI",
+        "en": "IMEI"
+      },
+      "description": {
+        "ru": "Показывает IMEI телефона. Код обрабатывает сама звонилка.",
+        "en": "Shows the phone’s IMEI. The dialer handles this code itself."
+      }
+    },
+    {
+      "packageName": "*",
+      "codes": [
+        "*#07#"
+      ],
+      "risk": "view",
+      "name": {
+        "ru": "Сертификация и SAR",
+        "en": "Regulatory and SAR info"
+      },
+      "description": {
+        "ru": "Сведения об излучении (SAR) и сертификации. Код обрабатывает сама звонилка.",
+        "en": "Radiation (SAR) and certification details. The dialer handles this code itself."
+      }
+    },
+    {
+      "packageName": "com.pri.pcbafeaturex",
+      "codes": [
+        "2002"
+      ],
+      "versionCode": 160261013,
+      "risk": "danger",
+      "name": {
+        "ru": "Демонстрационный режим",
+        "en": "Demo mode"
+      },
+      "description": {
+        "ru": "Экран демонстрационного режима для витрины. Кнопка подтверждения сразу запускает полный сброс, включая eSIM.",
+        "en": "Shop demo mode screen. Its confirmation button starts a full reset right away, eSIM included."
+      },
+      "warning": {
+        "ru": "Сам код открывает экран. Если на нём нажать подтверждение, телефон сотрёт все данные и профили eSIM. Вернуть их нельзя.",
+        "en": "The code itself opens a screen. If you confirm there, the phone erases all data and eSIM profiles. This cannot be undone."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "8802",
+        "114",
+        "1688"
+      ],
+      "versionCode": 161260407,
+      "risk": "view",
+      "name": {
+        "ru": "Состав оборудования",
+        "en": "Hardware list"
+      },
+      "description": {
+        "ru": "Модели экрана, памяти, камер, датчиков и других узлов.",
+        "en": "Models of the display, memory, cameras, sensors and other parts."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "57398799"
+      ],
+      "versionCode": 161260407,
+      "risk": "view",
+      "name": {
+        "ru": "Серийные номера",
+        "en": "Serial numbers"
+      },
+      "description": {
+        "ru": "Серийные номера телефона и платы.",
+        "en": "Serial numbers of the phone and its board."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "8188",
+        "28453"
+      ],
+      "versionCode": 161260407,
+      "risk": "view",
+      "name": {
+        "ru": "Версия прошивки",
+        "en": "Firmware version"
+      },
+      "description": {
+        "ru": "Внутренняя версия прошивки и дата сборки.",
+        "en": "Internal firmware version and build date."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "8813"
+      ],
+      "versionCode": 161260407,
+      "risk": "view",
+      "name": {
+        "ru": "Регион ИИ-функций",
+        "en": "AI features region"
+      },
+      "description": {
+        "ru": "Показывает, для какого региона настроены ИИ-функции.",
+        "en": "Shows which region the AI features are set up for."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "8818"
+      ],
+      "versionCode": 161260407,
+      "risk": "view",
+      "name": {
+        "ru": "Результаты заводских тестов",
+        "en": "Factory test results"
+      },
+      "description": {
+        "ru": "Какие проверки телефон прошёл на заводе.",
+        "en": "Which checks the phone passed at the factory."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "35274774"
+      ],
+      "versionCode": 161260407,
+      "risk": "view",
+      "name": {
+        "ru": "Сведения о флеш-памяти",
+        "en": "Flash memory info"
+      },
+      "description": {
+        "ru": "Производитель, модель и объём встроенной памяти.",
+        "en": "Maker, model and size of the built-in storage."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "8807"
+      ],
+      "versionCode": 161260407,
+      "risk": "view",
+      "name": {
+        "ru": "Журнал батареи",
+        "en": "Battery log"
+      },
+      "description": {
+        "ru": "Записывает показания батареи в файл, пока открыт экран.",
+        "en": "Writes battery readings to a file while the screen is open."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "267934"
+      ],
+      "versionCode": 161260407,
+      "risk": "view",
+      "name": {
+        "ru": "Копирование журналов сбоев",
+        "en": "Copy crash logs"
+      },
+      "description": {
+        "ru": "Копирует журналы сбоев в /sdcard/debuglogger/pri.",
+        "en": "Copies crash logs to /sdcard/debuglogger/pri."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "8803",
+        "8612"
+      ],
+      "versionCode": 161260407,
+      "risk": "settings",
+      "name": {
+        "ru": "Инженерное меню MediaTek",
+        "en": "MediaTek engineer mode"
+      },
+      "description": {
+        "ru": "Открывает инженерное меню. Внутри есть параметры радиомодуля.",
+        "en": "Opens the engineer mode. It contains radio module settings."
+      },
+      "warning": {
+        "ru": "Код открывает меню и сам ничего не меняет. Изменения внутри меню могут нарушить связь и сохраниться после перезагрузки. Меняй только то, что знаешь.",
+        "en": "The code opens a menu and changes nothing by itself. Changes made inside can break mobile service and may persist after a reboot. Only change what you understand."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "8808"
+      ],
+      "versionCode": 161260407,
+      "risk": "settings",
+      "name": {
+        "ru": "Переключатель VoLTE",
+        "en": "VoLTE switch"
+      },
+      "description": {
+        "ru": "Показывает переключатель VoLTE в настройках.",
+        "en": "Shows the VoLTE switch in Settings."
+      },
+      "warning": {
+        "ru": "В настройках появится переключатель VoLTE. Данные не затрагиваются. Как убрать его обратно, не проверено.",
+        "en": "A VoLTE switch appears in Settings. Your data is not touched. How to hide it again has not been checked."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "43986"
+      ],
+      "versionCode": 161260407,
+      "risk": "settings",
+      "name": {
+        "ru": "Предупреждения о температуре: без ограничения",
+        "en": "Temperature alerts: unlimited"
+      },
+      "description": {
+        "ru": "Предупреждения о перегреве и холоде показываются без ограничения числа.",
+        "en": "Hot and cold alerts are shown without a limit."
+      },
+      "warning": {
+        "ru": "Настройка меняется сразу после набора. Вернуть: набери код 43987.",
+        "en": "The setting changes as soon as you dial. To undo it, dial 43987."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "43987"
+      ],
+      "versionCode": 161260407,
+      "risk": "settings",
+      "name": {
+        "ru": "Предупреждения о температуре: не более 5",
+        "en": "Temperature alerts: up to 5"
+      },
+      "description": {
+        "ru": "Предупреждения о перегреве и холоде показываются не более 5 раз.",
+        "en": "Hot and cold alerts are shown at most 5 times."
+      },
+      "warning": {
+        "ru": "Настройка меняется сразу после набора. Вернуть: набери код 43986.",
+        "en": "The setting changes as soon as you dial. To undo it, dial 43986."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "272285"
+      ],
+      "versionCode": 161260407,
+      "risk": "settings",
+      "name": {
+        "ru": "Окна об ошибках",
+        "en": "Error dialogs"
+      },
+      "description": {
+        "ru": "Без вопросов переключает показ окон об ошибках приложений.",
+        "en": "Toggles app error dialogs without asking."
+      },
+      "warning": {
+        "ru": "Настройка меняется сразу после набора, без вопроса. Вернуть: набери код ещё раз.",
+        "en": "The setting changes as soon as you dial, without asking. To undo it, dial the code again."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "8814"
+      ],
+      "versionCode": 161260407,
+      "risk": "settings",
+      "name": {
+        "ru": "Отключение зарядки",
+        "en": "Disable charging"
+      },
+      "description": {
+        "ru": "Телефон перестаёт заряжаться, пока не вынут кабель.",
+        "en": "The phone stops charging until the cable is unplugged."
+      },
+      "warning": {
+        "ru": "Зарядка отключится сразу. Вернуть: вынь кабель и вставь снова.",
+        "en": "Charging stops at once. To undo it, unplug the cable and plug it in again."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "8804",
+        "66"
+      ],
+      "versionCode": 161260407,
+      "risk": "danger",
+      "name": {
+        "ru": "Заводские тесты узлов",
+        "en": "Factory hardware tests"
+      },
+      "description": {
+        "ru": "Проверка экрана, камер, датчиков и других узлов. Внутри есть кнопка полного сброса.",
+        "en": "Tests for the display, cameras, sensors and other parts. There is a full reset button inside."
+      },
+      "warning": {
+        "ru": "Сам код открывает список тестов. Кнопка сброса внутри сотрёт все данные телефона, вернуть их нельзя.",
+        "en": "The code itself opens a list of tests. The reset button inside erases everything on the phone. This cannot be undone."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "11",
+        "57395427"
+      ],
+      "versionCode": 161260407,
+      "risk": "danger",
+      "name": {
+        "ru": "Стресс-тест",
+        "en": "Stress test"
+      },
+      "description": {
+        "ru": "Длительная проверка под нагрузкой. Внутри есть полный сброс.",
+        "en": "Long test under load. It includes a full reset."
+      },
+      "warning": {
+        "ru": "Сам код открывает экран теста. По его итогам или по кнопке телефон может стереть все данные, вернуть их нельзя.",
+        "en": "The code itself opens the test screen. The test can end with erasing everything on the phone. This cannot be undone."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "86178617",
+        "9915"
+      ],
+      "versionCode": 161260407,
+      "risk": "danger",
+      "name": {
+        "ru": "Стирание данных о здоровье батареи",
+        "en": "Erase battery health data"
+      },
+      "description": {
+        "ru": "Стирает накопленные данные о здоровье батареи, затем перезагружает телефон.",
+        "en": "Erases the collected battery health data, then restarts the phone."
+      },
+      "warning": {
+        "ru": "После подтверждения на экране счётчик циклов и дата начала использования обнулятся навсегда, телефон перезагрузится. Личные данные не затрагиваются.",
+        "en": "After you confirm on the screen, the cycle count and the first use date are reset for good and the phone restarts. Your personal data is not touched."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "9913"
+      ],
+      "versionCode": 161260407,
+      "risk": "danger",
+      "name": {
+        "ru": "Выключить показ здоровья батареи",
+        "en": "Hide battery health"
+      },
+      "description": {
+        "ru": "Выключает показ здоровья батареи, затем перезагружает телефон.",
+        "en": "Turns off the battery health display, then restarts the phone."
+      },
+      "warning": {
+        "ru": "После подтверждения на экране запись изменится в служебной памяти телефона, затем он перезагрузится. Вернуть: набери код 9914.",
+        "en": "After you confirm on the screen, a value in the phone’s service memory changes and the phone restarts. To undo it, dial 9914."
+      }
+    },
+    {
+      "packageName": "com.pri.factorytest",
+      "codes": [
+        "9914"
+      ],
+      "versionCode": 161260407,
+      "risk": "danger",
+      "name": {
+        "ru": "Включить показ здоровья батареи",
+        "en": "Show battery health"
+      },
+      "description": {
+        "ru": "Включает показ здоровья батареи, затем перезагружает телефон.",
+        "en": "Turns on the battery health display, then restarts the phone."
+      },
+      "warning": {
+        "ru": "После подтверждения на экране запись изменится в служебной памяти телефона, затем он перезагрузится. Вернуть: набери код 9913.",
+        "en": "After you confirm on the screen, a value in the phone’s service memory changes and the phone restarts. To undo it, dial 9913."
+      }
+    },
+    {
+      "packageName": "com.android.settings",
+      "codes": [
+        "4636"
+      ],
+      "risk": "settings",
+      "name": {
+        "ru": "Сведения о телефоне",
+        "en": "Phone information"
+      },
+      "description": {
+        "ru": "Сведения о телефоне, сети и статистике использования.",
+        "en": "Phone, network and usage statistics."
+      },
+      "warning": {
+        "ru": "Код открывает меню и сам ничего не меняет. Внутри есть переключатели радиомодуля и типа сети: они могут отключить связь, пока не вернёшь их обратно.",
+        "en": "The code opens a menu and changes nothing by itself. It contains radio and network type switches that can cut off mobile service until you set them back."
+      }
+    },
+    {
+      "packageName": "com.mediatek.engineermode",
+      "codes": [
+        "3646633"
+      ],
+      "risk": "settings",
+      "name": {
+        "ru": "Инженерное меню MediaTek",
+        "en": "MediaTek engineer mode"
+      },
+      "description": {
+        "ru": "Проверка и настройка узлов телефона, включая радиомодуль.",
+        "en": "Tests and settings for the phone’s hardware, including the radio module."
+      },
+      "warning": {
+        "ru": "Код открывает меню и сам ничего не меняет. Изменения внутри меню могут нарушить связь. Меняй только то, что знаешь.",
+        "en": "The code opens a menu and changes nothing by itself. Changes made inside can break mobile service. Only change what you understand."
+      }
+    },
+    {
+      "packageName": "com.debug.loggerui",
+      "codes": [
+        "365001"
+      ],
+      "risk": "settings",
+      "name": {
+        "ru": "Журналы MediaTek",
+        "en": "MediaTek logs"
+      },
+      "description": {
+        "ru": "Запись системных журналов MediaTek.",
+        "en": "Records MediaTek system logs."
+      },
+      "warning": {
+        "ru": "Внутри можно включить запись журналов: они занимают много места и содержат подробности о работе телефона. Вернуть: останови запись там же.",
+        "en": "You can start log recording inside: logs take a lot of space and contain details about the phone. To undo it, stop recording in the same place."
+      }
+    },
+    {
+      "packageName": "com.android.providers.calendar",
+      "codes": [
+        "225"
+      ],
+      "risk": "view",
+      "name": {
+        "ru": "База календаря",
+        "en": "Calendar database"
+      },
+      "description": {
+        "ru": "Сведения о базе календаря.",
+        "en": "Information about the calendar database."
+      }
+    },
+    {
+      "packageName": "com.google.android.gms",
+      "codes": [
+        "2432546"
+      ],
+      "risk": "view",
+      "name": {
+        "ru": "Связь с сервером Google",
+        "en": "Google check-in"
+      },
+      "description": {
+        "ru": "Принудительно связывает телефон с сервером Google (check-in).",
+        "en": "Forces a check-in with Google servers."
+      }
+    },
+    {
+      "packageName": "com.google.android.cellbroadcastreceiver",
+      "codes": [
+        "2627"
+      ],
+      "risk": "settings",
+      "name": {
+        "ru": "Экстренные оповещения",
+        "en": "Emergency alerts"
+      },
+      "description": {
+        "ru": "Служебные настройки экстренных оповещений.",
+        "en": "Service settings for emergency alerts."
+      },
+      "warning": {
+        "ru": "Код может включить служебный режим оповещений: появятся тестовые каналы. Вернуть: набери код ещё раз.",
+        "en": "The code may turn on the service mode for alerts, which adds test channels. To undo it, dial the code again."
+      }
+    },
+    {
+      "packageName": "com.android.phone",
+      "codes": [
+        "727",
+        "728"
+      ],
+      "risk": "unverified",
+      "name": {
+        "ru": "Датчик SAR",
+        "en": "SAR sensor"
+      },
+      "description": {
+        "ru": "Относится к датчику SAR, который управляет мощностью излучения. Точное действие не установлено.",
+        "en": "Related to the SAR sensor that controls radio power. The exact effect is not known."
+      },
+      "warning": {
+        "ru": "Что именно изменится и как это вернуть, неизвестно. Код связан с мощностью радиоизлучения.",
+        "en": "What exactly changes and how to undo it is unknown. The code is related to radio transmit power."
+      }
+    },
+    {
+      "packageName": "com.google.android.apps.carrier.carrierwifi",
+      "codes": [
+        "22268378",
+        "4973867"
+      ],
+      "risk": "unverified",
+      "name": {
+        "ru": "Carrier Wi-Fi",
+        "en": "Carrier Wi-Fi"
+      },
+      "description": {
+        "ru": "Что делает этот код, установить не удалось.",
+        "en": "What this code does could not be determined."
+      }
+    },
+    {
+      "packageName": "com.google.android.gms",
+      "codes": [
+        "2884936",
+        "3436375",
+        "426377962",
+        "66382723"
+      ],
+      "risk": "unverified",
+      "name": {
+        "ru": "Назначение не установлено",
+        "en": "Purpose unknown"
+      },
+      "description": {
+        "ru": "Что делает этот код, установить не удалось.",
+        "en": "What this code does could not be determined."
+      }
+    },
+    {
+      "packageName": "com.google.android.gms",
+      "codes": [
+        "947322243"
+      ],
+      "risk": "unverified",
+      "name": {
+        "ru": "Вероятно, очистка кэша",
+        "en": "Probably clears a cache"
+      },
+      "description": {
+        "ru": "Назначение не установлено. На клавиатуре набирается как WIPECACHE, вероятна очистка кэша сервисов Google.",
+        "en": "Purpose unknown. On a keypad it spells WIPECACHE, so it probably clears a Google services cache."
+      },
+      "warning": {
+        "ru": "Точное действие неизвестно. Вероятна очистка кэша сервисов Google.",
+        "en": "The exact effect is unknown. It probably clears a Google services cache."
+      }
+    }
+  ]
+}

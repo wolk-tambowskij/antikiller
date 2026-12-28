@@ -1,0 +1,7 @@
+{
+  "formats": [
+    { "action": "android.provider.Telephony.SECRET_CODE", "template": "*#*#{code}#*#*" },
+    { "action": "android.telephony.action.SECRET_CODE", "template": "*#*#{code}#*#*" },
+    { "action": "com.samsung.android.action.SECRET_CODE", "template": "*#{code}#", "isConfirmed": false }
+  ]
+}

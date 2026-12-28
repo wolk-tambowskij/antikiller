@@ -28,6 +28,7 @@ import ru.antikiller.app.R
 
 private enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int) {
     CONNECTION(R.string.tab_connection, R.drawable.ic_link),
+    CODES(R.string.tab_codes, R.drawable.ic_codes),
     JOURNAL(R.string.tab_journal, R.drawable.ic_journal),
 }
 
@@ -65,6 +66,7 @@ fun AntiKillerScreen() {
                 Box(Modifier.weight(1f)) {
                     when (tab) {
                         Tab.CONNECTION -> ConnectionScreen()
+                        Tab.CODES -> CodesScreen()
                         Tab.JOURNAL -> JournalScreen()
                     }
                 }

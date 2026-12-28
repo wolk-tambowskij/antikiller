@@ -27,4 +27,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AntiKiller"
-include(":adb", ":app")
+include(":adb", ":analyzer", ":app")

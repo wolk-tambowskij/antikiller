@@ -35,6 +35,10 @@ jobs:
         with:
           cache-provider: basic
 
+      # Номера до 100 остаются сборкам с компьютера: каждая сборка отсюда встанет поверх любой из них.
+      - name: Номер сборки
+        run: echo "ANTIKILLER_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
       # Без постоянного ключа сборка останавливается: APK с другой подписью не встанет поверх
       # установленного, а переустановка сотрёт ключ сопряжения.
       - name: Ключ подписи
@@ -52,8 +56,7 @@ jobs:
         env:
           ANTIKILLER_KEYSTORE_FILE: ${{ runner.temp }}/antikiller.p12
           ANTIKILLER_KEYSTORE_PASSWORD: ${{ secrets.ANTIKILLER_KEYSTORE_PASSWORD }}
-          ANTIKILLER_VERSION_CODE: ${{ github.run_number }}
-        run: ./gradlew --no-daemon --console=plain testDebugUnitTest lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon --console=plain testDebugUnitTest :analyzer:test lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Удалить ключ
         if: always()
@@ -65,13 +68,13 @@ jobs:
       - name: Подготовить файлы
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/debug/app-debug.apk "out/AntiKiller-0.1.${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "out/AntiKiller-0.1.$ANTIKILLER_VERSION_CODE.apk"
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk out/
 
       # Без zip, чтобы APK можно было скачать и открыть прямо на телефоне.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: out/AntiKiller-0.1.${{ github.run_number }}.apk
+          path: out/AntiKiller-0.1.${{ env.ANTIKILLER_VERSION_CODE }}.apk
           archive: false
           if-no-files-found: error
 

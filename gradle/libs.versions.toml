@@ -6,6 +6,8 @@ coroutines = "1.11.0"
 serialization = "1.11.0"
 kadb = "2.2.0"
 shizuku = "13.1.5"
+dexlib2 = "3.0.10"
+arsclib = "1.4.0"
 composeBom = "2026.06.01"
 activity = "1.13.1"
 lifecycle = "2.10.0"
@@ -19,6 +21,9 @@ uiautomator = "2.4.1"
 kadb = { module = "com.flyfishxu:kadb", version.ref = "kadb" }
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
+dexlib2 = { module = "com.android.tools.smali:smali-dexlib2", version.ref = "dexlib2" }
+smali = { module = "com.android.tools.smali:smali", version.ref = "dexlib2" }
+arsclib = { module = "io.github.reandroid:ARSCLib", version.ref = "arsclib" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
@@ -41,6 +46,7 @@ androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

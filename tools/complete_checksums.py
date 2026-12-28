@@ -6,7 +6,7 @@ empty, as it is in GitHub Actions. Run a build with an empty cache and lenient v
 this script on that cache:
 
     export GRADLE_USER_HOME=$(mktemp -d)
-    ./gradlew --dependency-verification lenient testDebugUnitTest lintDebug \\
+    ./gradlew --dependency-verification lenient testDebugUnitTest :analyzer:test lintDebug \\
         :app:assembleDebug :app:assembleDebugAndroidTest
     python3 tools/complete_checksums.py "$GRADLE_USER_HOME"
 

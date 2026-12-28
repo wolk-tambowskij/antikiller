@@ -51,8 +51,12 @@ android {
         generateLocaleConfig = true
         localeFilters += listOf("en", "ru")
     }
+    // Язык ищется и в чужих ресурсах, а установщик оставил бы на телефоне только один.
+    bundle.language.enableSplit = false
     packaging {
         resources.excludes += listOf("META-INF/versions/*/OSGI-INF/MANIFEST.MF", "META-INF/{AL2.0,LGPL2.1}")
+        // ARSCLib возит с собой ресурсы Android разных версий для сборки APK. Чтению они не нужны.
+        resources.excludes += "frameworks/**"
         // Три одинаковых файла лицензии BouncyCastle: в APK остаётся текст, а не конфликт.
         resources.pickFirsts += "META-INF/LICENSE.md"
     }
@@ -74,6 +78,7 @@ kotlin {
 
 dependencies {
     implementation(project(":adb"))
+    implementation(project(":analyzer"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.compose)

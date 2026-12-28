@@ -5,7 +5,7 @@
 JDK 17 or newer and the Android SDK with platform 36. Gradle is downloaded by the wrapper.
 
 ```
-./gradlew testDebugUnitTest lintDebug assembleDebug
+./gradlew testDebugUnitTest :analyzer:test lintDebug assembleDebug
 ```
 
 Without the variables below the APK is signed with the local debug key. It does not install over the
@@ -18,7 +18,7 @@ builds from GitHub Actions.
 | `ANTIKILLER_KEYSTORE_FILE` | Path to the keystore |
 | `ANTIKILLER_KEYSTORE_PASSWORD` | Password of the keystore and of the key |
 | `ANTIKILLER_KEY_ALIAS` | Key alias, `antikiller` by default |
-| `ANTIKILLER_VERSION_CODE` | Version code |
+| `ANTIKILLER_VERSION_CODE` | Version code, 1 to 100 for local builds |
 
 In GitHub Actions the key comes from two repository secrets:
 
@@ -43,8 +43,8 @@ base64 -w0 antikiller.p12
 The **Сборка** workflow (`.github/workflows/build.yml`) starts only by hand: Actions → Сборка → Run
 workflow. Pushes do not start it.
 
-1. **Тесты и APK**: unit tests, lint, the APK, and `ci/check-apk.sh`. The run number becomes the version
-   code. Without the signing secrets the job stops.
+1. **Тесты и APK**: unit tests, lint, the APK, and `ci/check-apk.sh`. The version code is 100 plus the
+   run number, so numbers up to 100 are free for local builds. Without the signing secrets the job stops.
 2. **Android API …**: the same APK on emulators with Android 8, 10, 11, 13 and 16. Gradle does not run
    there. The checkbox in the start form turns this part off.
 
@@ -58,7 +58,7 @@ Versions are in `gradle/libs.versions.toml`, checksums in `gradle/verification-m
 changing a version, update the checksums:
 
 ```
-./gradlew --write-verification-metadata sha256 help testDebugUnitTest lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --rerun-tasks --no-build-cache
+./gradlew --write-verification-metadata sha256 help testDebugUnitTest :analyzer:test lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --rerun-tasks --no-build-cache
 ```
 
 The last two options matter: without them Gradle skips finished tasks and misses their dependencies.

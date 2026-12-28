@@ -2,7 +2,7 @@
 
 ## Unit tests
 
-`./gradlew testDebugUnitTest`, no phone needed.
+`./gradlew testDebugUnitTest :analyzer:test`, no phone needed.
 
 - `KadbShellTest` runs the real ADB client against `FakeAdbd`, a small server that speaks the ADB
   protocol over TCP. It covers exit codes, split letters, megabytes of output, breaks, timeouts, the
@@ -11,6 +11,12 @@
 - `StrictKeyStoreTest` checks that a lost or damaged key is never replaced silently.
 - `PairingCoordinatorTest`, `AdbPairingTest` cover entering the code and its errors.
 - `PersistentBindingTest` covers granting the permission and the key lifetime.
+- `HiddenCodesTest` builds small APKs from smali and checks how codes, conditions, targets and risks are
+  found in them. `DictionaryTest` checks the code dictionary, dialing formats and the final risk.
+  `ReceiverTableTest` parses real `dumpsys package` output.
+- `ReferenceApkTest` compares the analysis of APKs from the reference phone with tables made by hand, see
+  “Test APKs” below.
+- `CodeHandoverTest` checks that a risky code cannot leave the app without a fresh consent.
 - `ShellBasicsTest` checks quoting with a real `sh`, package names, and the journal.
 
 ## Emulators
@@ -18,6 +24,8 @@
 `ci/emulator-tests.sh <directory with APKs> <directory for reports>` works with a running emulator.
 
 - `LaunchTest`: the app starts, tabs switch, the state survives recreation.
+- `CodesTest`: codes are found in the system image, a harmless code appears whole in the dialer, and a risky
+  one gets there only after the warning is confirmed.
 - `TcpConnectionTest`: the app connects to the emulator's adbd at `127.0.0.1:5555` and runs commands. An
   emulator's adbd does not listen on TCP by itself, so the script opens the port with `adb reverse`.
 - `WirelessPairingTest`: Android 11 and newer. Pairing with a code from the settings screen, then Wi-Fi
@@ -32,7 +40,10 @@ Only the owner of the reference phone, RugOne Xever 7 Pro with Android 16, can c
 
 - pairing by replying in the notification;
 - reconnecting after a restart without a code;
-- firmware restrictions of the shell user.
+- firmware restrictions of the shell user;
+- the list of codes and its descriptions;
+- whether the phone's dialer runs a code when the call button is tapped. The AOSP dialer in the Android 8
+  emulator does not: it starts a call, and runs a code only when it is typed or pasted.
 
 ## Test APKs
 

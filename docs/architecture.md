@@ -5,8 +5,8 @@
 | Module | Contents |
 |---|---|
 | `:adb` | Connection methods, command queue, journal, pairing key. No text for the owner |
+| `:analyzer` | Finds secret codes in APK files. Plain JVM, no Android SDK |
 | `:app` | Compose interface, services, strings in two languages, data files in `assets` |
-| `:analyzer` | Planned for stage 2: APK analysis on a plain JVM |
 
 Inside `:adb` only the `platform` package uses the Android SDK. Everything else is plain Kotlin and is
 tested without a phone.
@@ -69,6 +69,45 @@ owner allowed it.
 
 While the app is open, a network callback reconnects when Wi-Fi returns.
 
+## Finding secret codes
+
+`PackageAnalyzer` takes one app and returns a `PackageReport`. It never runs the app: it reads the manifest
+with ARSCLib and the program with dexlib2.
+
+1. **Declared codes.** Receivers whose action or scheme matches `(?i)secret_?code`. The code is in
+   `android:host`.
+2. **Hidden codes.** A receiver without a host gets every code and compares it itself. `Machine`, a small
+   interpreter of dex instructions, delivers an unknown code to the receiver and records what it is compared
+   with. This follows reflection, lists of class names in `assets`, string hashes in `switch`, collections
+   and obfuscated wrappers, because it executes them instead of matching patterns.
+3. **Conditions.** Where the program branches on a system property, a `Build` field or an installed app,
+   `Explorer` runs it again with the other outcome. A code that appears only then belongs to another
+   firmware variant, and the condition is kept with it. If Android hides the property from the app, the
+   result is “condition not verified”.
+4. **Dialer codes.** In dialers and engineering menus `LiteralSearch` looks for strings such as `*#899#` and
+   runs the methods that use them. Requests to the operator, such as `*#21#`, are skipped.
+5. **What the code does.** The receiver runs once more with each found code. Opened screens, messages and
+   dangerous calls are recorded.
+
+If the interpreter cannot follow a receiver to the end, `StaticSearch` adds the numbers compared in its
+classes, and the app appears in the list of apps that could not be fully analysed. An app without
+`classes.dex`, as in firmware for Android 8 and 9 that keeps the program in `oat`, is listed there too.
+
+One app may take at most a minute. When the time is up, the codes found so far are kept, their risk is at
+least “not verified”, and the app is listed as not fully analysed. Cancelling stops the work at once.
+
+**Risk.** `RiskScan` looks for signs such as `MASTER_CLEAR`, `Settings.Global.put*` or writing to `/sys` in the
+receiver and in the screens it opens. A sign at most one class away counts in full, two classes away means
+“not verified”, further ones are ignored. If the dictionary entry was checked for this very version of the
+app, its risk is used; otherwise the higher of the two.
+
+`CodeScanner` in `:app` walks through the system apps, takes strings from Android's own `Resources`, and
+saves the result. An app is analysed again when its version, the firmware, AntiKiller, or a property it asked
+about changes. Files the app cannot read are copied over the connection, if there is one.
+
+`CodeHandover` is the only way out for a code. It refuses a risky one without a `RiskConsent`, which is
+created by the confirmation button, fits one code and one action, and works once.
+
 ## Firmware-specific data
 
 Everything about a particular firmware is in JSON files in `app/src/main/assets`, not in code. Texts
@@ -77,6 +116,8 @@ in these files exist in both languages, and a unit test checks that.
 | File | Contents |
 |---|---|
 | `firmware_hints.json` | Advice for firmware that restricts the shell user |
+| `codes/dictionary.json` | Names, descriptions, risks and warnings for known codes. The key is package and code; `*` means any phone. `versionCode` is the version of the app the entry was checked for |
+| `codes/formats.json` | How to dial a code, by the action of its receiver. `isConfirmed: false` marks a format that was not checked on a phone |
 
 ## Launcher icon
 

@@ -73,6 +73,41 @@ method**.
 | The phone did not report its port | Turn “Wireless debugging” off and on |
 | The firmware restricts shell | Follow the advice on the card. It has not been checked on real phones |
 
+## Secret codes
+
+Open the **Codes** tab and tap **Find codes**. The app reads the files of system apps and changes nothing.
+The first search can take a few minutes; later ones only look at apps that have changed. You can leave the
+tab or stop the search, and apps already checked are kept.
+
+The search works without a connection. With one it is more accurate: Android hides some system properties
+from apps, and the shell user can read more of them. Codes that depend on a hidden property are marked
+**Condition not verified**.
+
+Tap a code to see its full description and the buttons.
+
+- **To dialer** opens the dialer with the code in the number field. Tap the call button there.
+- **Copy** puts the code on the clipboard. Paste it into the empty number field.
+
+Which way works depends on the dialer. Dialers based on Android's own one deliberately do not run a code
+that came from another app: the call button starts an ordinary call. Hang up and use **Copy**. When a code
+is pasted, they run it at once, without the call button.
+
+| Risk | Meaning |
+|---|---|
+| View only | Shows information and changes nothing |
+| Not verified | It is not fully known what the code does |
+| Changes settings | Writes settings, system properties or radio parameters, or reboots |
+| Dangerous | Can erase data, or one of the buttons it opens can |
+
+For everything except **View only** a warning appears first. The main button cancels; the other one works
+only after you tick **I understand the consequences**, and only once.
+
+Descriptions come from a dictionary checked by hand. Codes missing from it get an automatic description,
+which is marked as such. If the purpose cannot be worked out, the app says so instead of guessing.
+
+**Codes of other firmware variants** shows codes that exist in the program but do nothing on this phone.
+Apps that could not be analysed are listed at the end with the reason.
+
 ## Journal
 
 The **Journal** tab keeps the last 300 entries: commands with exit code, output and time, and

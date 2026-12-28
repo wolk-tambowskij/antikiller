@@ -42,6 +42,7 @@ fi
 adb logcat -c || true
 
 run_tests LaunchTest launch
+run_tests CodesTest codes
 run_tests TcpConnectionTest tcp
 
 # Сопряжение по Wi-Fi нажимает на экраны настроек и зависит от образа эмулятора. Его неудача

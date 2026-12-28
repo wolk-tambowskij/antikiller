@@ -8,4 +8,13 @@ Shizuku (https://github.com/RikkaApps/Shizuku), Apache License 2.0
 Kadb (https://github.com/flyfishxu/Kadb), Apache License 2.0
   Library: com.flyfishxu:kadb
 
+smali/dexlib2 (https://github.com/google/smali), BSD 3-Clause, parts under Apache License 2.0
+  Library: com.android.tools.smali:smali-dexlib2. Its license text is in licenses/smali.txt.
+
+ARSCLib (https://github.com/REAndroid/ARSCLib), Apache License 2.0
+  Library: io.github.reandroid:ARSCLib
+
+Guava (https://github.com/google/guava), Apache License 2.0
+  Library: com.google.guava:guava, used by dexlib2
+
 The text of the Apache License 2.0 is in licenses/Apache-2.0.txt.
