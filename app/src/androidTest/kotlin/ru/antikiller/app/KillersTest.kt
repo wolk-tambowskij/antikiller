@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -57,8 +58,12 @@ class KillersTest {
     fun connect() {
         app.graph.preferences.preferredMethod = MethodKind.ADB_TCP
         allowingDebugging { runBlocking { manager.connect(interactive = true) } }
-        // Прерванная проверка могла оставить лимит.
-        runBlocking { if (limits.read()?.override != null) limits.reset(app.applicationInfo.sourceDir, ProcessLimitReset::class.java.name) }
+        runBlocking {
+            // Прерванная проверка могла оставить лимит.
+            if (limits.read()?.override != null) limits.reset(app.applicationInfo.sourceDir, ProcessLimitReset::class.java.name)
+            // После подключения приложение читает телефон само. Пусть закончит, иначе оно увидит то, что было до изменений теста.
+            killers.refresh().await()
+        }
     }
 
     @After
@@ -82,7 +87,7 @@ class KillersTest {
             open()
             waitFor(app.getString(R.string.limit_hidden_title, 18))
             waitUntilEnabled(app.getString(R.string.limit_reset))
-            screen.onNodeWithText(app.getString(R.string.limit_reset)).performClick()
+            screen.onNodeWithText(app.getString(R.string.limit_reset)).performScrollTo().performClick()
             waitFor(app.getString(R.string.limit_gone_title))
             screen.onNodeWithText(app.getString(R.string.action_ok)).performClick()
             waitFor(app.getString(R.string.limit_none, factory.current))
@@ -165,7 +170,7 @@ class KillersTest {
             open()
             val button = app.getString(if (killers.status.value?.code?.isComplete == true) R.string.codes_rescan else R.string.killers_scan)
             waitFor(button)
-            screen.onNodeWithText(button).performClick()
+            screen.onNodeWithText(button).performScrollTo().performClick()
             runBlocking { withTimeout(4.minutes) { killers.status.filterNotNull().first { it.code.isComplete && it.readMillis != null } } }
             waitFor(app.getString(R.string.codes_rescan))
             screen.onNodeWithTag("killers").performScrollToNode(hasTestTag("killers-end"))

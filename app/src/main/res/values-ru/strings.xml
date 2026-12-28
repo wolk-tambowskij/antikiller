@@ -343,5 +343,7 @@
     <string name="watch_limit_title">Лимит фоновых процессов вернулся</string>
     <string name="watch_limit_text">Android снова закрывает фоновые приложения. Лимит: %1$d.</string>
     <string name="watch_limit_resetting">Сбрасываю лимит…</string>
+    <string name="watch_limit_unknown_title">Сброс лимита не подтверждён</string>
+    <string name="watch_limit_unknown">Телефон не ответил вовремя. Открой AntiKiller: там будет видно, снят ли лимит.</string>
     <string name="watch_limit_failed">Открой AntiKiller: там причина и способ сделать это вручную.</string>
 </resources>

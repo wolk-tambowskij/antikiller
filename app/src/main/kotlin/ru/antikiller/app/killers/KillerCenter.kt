@@ -250,26 +250,39 @@ class KillerCenter(
     private fun change(action: suspend (ShellExecutor, Int) -> KillerOutcome?) {
         mutableOutcome.value = null
         scope.launch(Dispatchers.IO) {
-            val outcome = turn.withLock {
-                val shell = shell() ?: return@withLock KillerOutcome.NoConnection
-                working(KillerWork.Changing) {
-                    val outcome = try {
+            turn.withLock {
+                val shell = shell()
+                if (shell == null) {
+                    mutableOutcome.value = KillerOutcome.NoConnection
+                    return@withLock
+                }
+                val outcome = working(KillerWork.Changing) {
+                    try {
                         action(shell, shell.currentUser() ?: myUser)
                     } catch (_: ShellException) {
                         KillerOutcome.NoConnection
                     } catch (_: IOException) {
                         KillerOutcome.NoSpace
                     }
-                    if (outcome !is KillerOutcome.Forbidden) try {
-                        read(shell)
-                    } catch (_: ShellException) {
-                        // Итог действия уже известен, остальное прочитается при следующем подключении.
-                    }
-                    outcome
+                }
+                // Состояние после действия уже проверено, поэтому итог не ждёт, пока перечитается весь телефон.
+                publish(describe().after(outcome))
+                mutableOutcome.value = outcome
+                if (outcome is KillerOutcome.Forbidden) return@withLock
+                try {
+                    working(KillerWork.Reading) { read(shell) }
+                } catch (_: ShellException) {
+                    // Остальное прочитается при следующем подключении.
                 }
             }
-            mutableOutcome.value = outcome
         }
+    }
+
+    /** Прочитанное до действия больше не относится к тому, что изменилось. */
+    private fun KillerStatus.after(outcome: KillerOutcome?) = when (outcome) {
+        is KillerOutcome.Changed -> copy(checks = checks - outcome.packageName)
+        is KillerOutcome.LimitGone -> copy(limit = outcome.limit)
+        else -> this
     }
 
     private fun outcomeOf(packageName: String, change: PackageChange): KillerOutcome = when (change) {

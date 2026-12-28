@@ -345,5 +345,7 @@
     <string name="watch_limit_title">The background process limit is back</string>
     <string name="watch_limit_text">Android is closing background apps again. Limit: %1$d.</string>
     <string name="watch_limit_resetting">Resetting the limit…</string>
+    <string name="watch_limit_unknown_title">Limit reset not confirmed</string>
+    <string name="watch_limit_unknown">The phone did not answer in time. Open AntiKiller to see whether the limit is gone.</string>
     <string name="watch_limit_failed">Open AntiKiller to see the reason and how to do it by hand.</string>
 </resources>

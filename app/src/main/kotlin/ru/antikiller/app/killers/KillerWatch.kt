@@ -17,6 +17,7 @@ import ru.antikiller.adb.connect.ConnectionState
 import ru.antikiller.app.MainActivity
 import ru.antikiller.app.R
 import ru.antikiller.app.graph
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -72,15 +73,22 @@ class KillerWatch(private val context: Context, private val killers: KillerCente
     suspend fun resetLimit() {
         notify(LIMIT_ID, builder(R.string.watch_limit_resetting, null).setProgress(0, 0, true))
         killers.resetLimit()
-        val outcome = withTimeoutOrNull(RESET_TIMEOUT) { killers.outcome.filterNotNull().first() }
-        if (outcome is KillerOutcome.LimitGone) {
-            killers.outcomeShown()
-            notify(LIMIT_ID, builder(R.string.limit_gone_title, context.getString(R.string.limit_gone, outcome.limit.current)))
-        } else {
+        val outcome = resetOutcome(RESET_TIMEOUT) ?: run {
+            // Ответа ещё нет, но лимит мог и сняться: говорить о неудаче рано.
+            notify(LIMIT_ID, builder(R.string.watch_limit_unknown_title, context.getString(R.string.watch_limit_unknown)))
+            resetOutcome(LATE_ANSWER) ?: return
+        }
+        when (outcome) {
+            is KillerOutcome.LimitGone -> {
+                killers.outcomeShown()
+                notify(LIMIT_ID, builder(R.string.limit_gone_title, context.getString(R.string.limit_gone, outcome.limit.current)))
+            }
             // Причину и запасной способ покажет экран.
-            notify(LIMIT_ID, builder(R.string.limit_stays_title, context.getString(R.string.watch_limit_failed)))
+            else -> notify(LIMIT_ID, builder(R.string.limit_stays_title, context.getString(R.string.watch_limit_failed)))
         }
     }
+
+    private suspend fun resetOutcome(timeout: Duration) = withTimeoutOrNull(timeout) { killers.outcome.filterNotNull().first() }
 
     private fun names(packages: List<String>) = packages.joinToString { name ->
         killers.base.find(name)?.name?.get(context.getString(R.string.content_language)) ?: name
@@ -109,6 +117,7 @@ class KillerWatch(private val context: Context, private val killers: KillerCente
         const val LIMIT_ID = 4
         val SECOND_LOOK = 2.minutes
         val RESET_TIMEOUT = 25.seconds
+        val LATE_ANSWER = 2.minutes
     }
 }
 
@@ -116,18 +125,25 @@ class KillerWatch(private val context: Context, private val killers: KillerCente
 class ResetLimitReceiver : BroadcastReceiver() {
     private companion object {
         val RESTORE_TIMEOUT = 25.seconds
+
+        /** Через минуту система сочла бы приёмник зависшим. */
+        val RECEIVER_TIME = 50.seconds
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val result = goAsync()
         val graph = context.graph
         graph.scope.launch {
-            try {
+            val work = launch {
                 // Приложение могли выгрузить из памяти вместе с подключением.
                 if (graph.connection.manager.state.value !is ConnectionState.Connected) {
                     withTimeoutOrNull(RESTORE_TIMEOUT) { graph.connection.restoreInBackground() }
                 }
                 graph.killerWatch.resetLimit()
+            }
+            // Опоздавший ответ дождётся сама работа, а приёмник обязан закончить вовремя.
+            try {
+                withTimeoutOrNull(RECEIVER_TIME) { work.join() }
             } finally {
                 result.finish()
             }
