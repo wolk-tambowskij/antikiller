@@ -20,6 +20,8 @@ import ru.antikiller.app.codes.CodeScanner
 import ru.antikiller.app.connection.ConnectionController
 import ru.antikiller.app.killers.KillerCenter
 import ru.antikiller.app.killers.KillerWatch
+import ru.antikiller.app.lists.ListCenter
+import ru.antikiller.app.report.FirmwareReport
 import java.io.File
 
 class AntiKillerApp : Application() {
@@ -49,10 +51,16 @@ class AppGraph(app: Application) {
     val killers = KillerCenter(app, scope, ::readyShell)
     val killerWatch = KillerWatch(app, killers)
 
+    val lists = ListCenter(app, scope, ::readyShell)
+    val report = FirmwareReport(app, this, ::readyShell)
+
     init {
         // Журналы завершений короткие: читаем их при каждом подключении.
         scope.launch {
-            connection.manager.state.map { it is ConnectionState.Connected }.distinctUntilChanged().filter { it }.collect { killers.refresh() }
+            connection.manager.state.map { it is ConnectionState.Connected }.distinctUntilChanged().filter { it }.collect {
+                killers.refresh().await()
+                lists.refresh()
+            }
         }
     }
 

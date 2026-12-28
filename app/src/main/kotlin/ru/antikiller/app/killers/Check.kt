@@ -2,13 +2,15 @@ package ru.antikiller.app.killers
 
 import ru.antikiller.adb.shell.PackageName
 import ru.antikiller.adb.shell.ShellExecutor
-import ru.antikiller.adb.system.PackageActivity
+import ru.antikiller.adb.system.RunningServices
 
 /** Что стало с отключённым приложением. Процесс и служба это разные факты, поэтому они показаны отдельно. */
 data class PackageCheck(
     val packageName: String,
     val state: PackageState,
-    val activity: PackageActivity,
+    /** Номера его процессов. */
+    val pids: List<Int>,
+    val services: List<String>,
     /** Сколько приложений он остановил с момента загрузки. */
     val killsSinceBoot: Int,
     /** Работает ли механизм, который живёт отдельно от приложения; `null`: такого у него нет. */
@@ -23,8 +25,9 @@ data class PackageCheck(
             !isOff -> CheckVerdict.CAME_BACK
             switch == SwitchState.ON -> CheckVerdict.SWITCH_IS_ON
             isBeforeReboot -> CheckVerdict.REBOOT_NEEDED
-            killsSinceBoot > 0 || activity.services.isNotEmpty() -> CheckVerdict.STILL_WORKS
-            activity.pids.isNotEmpty() -> CheckVerdict.IDLE_PROCESS
+            killsSinceBoot > 0 || services.isNotEmpty() -> CheckVerdict.STILL_WORKS
+            pids.isNotEmpty() -> CheckVerdict.IDLE_PROCESS
+            switch == SwitchState.UNKNOWN -> CheckVerdict.SWITCH_UNKNOWN
             else -> CheckVerdict.OFF
         }
 }
@@ -33,7 +36,7 @@ enum class CheckVerdict {
     /** Не запущен и никого не останавливает. */
     OFF,
 
-    /** Процесс есть, но служба не работает и остановок нет. Удаление для пользователя возможно, но необязательно. */
+    /** Процесс есть, но служба не работает и остановок нет. */
     IDLE_PROCESS,
 
     /** Служба работает или остановки продолжаются. */
@@ -41,6 +44,9 @@ enum class CheckVerdict {
 
     /** Приложение отключено, а его механизм работает. */
     SWITCH_IS_ON,
+
+    /** Приложение отключено и не запущено, а работает ли его механизм, телефон не говорит. */
+    SWITCH_UNKNOWN,
 
     /** Приложение снова включено: прошивка или обновление вернули его. */
     CAME_BACK,
@@ -50,12 +56,13 @@ enum class CheckVerdict {
 
 class Checker(private val shell: ShellExecutor, private val packages: PackageControl, private val switches: SwitchControl) {
 
-    suspend fun check(entry: KillerEntry, killsSinceBoot: Int, isBeforeReboot: Boolean) = PackageCheck(
+    suspend fun check(entry: KillerEntry, pids: List<Int>, isBeforeReboot: Boolean) = PackageCheck(
         packageName = entry.packageName,
         state = packages.state(entry.packageName),
-        activity = PackageActivity.read(shell, PackageName.of(entry.packageName)),
-        killsSinceBoot = killsSinceBoot,
-        switch = entry.signature?.switchOff?.let { switches.state(it) },
+        pids = pids,
+        services = RunningServices.read(shell, PackageName.of(entry.packageName)),
+        killsSinceBoot = entry.killsSinceBoot,
+        switch = entry.signature?.switchOff?.let { switches.stateOrSettings(it) },
         isBeforeReboot = isBeforeReboot,
     )
 }

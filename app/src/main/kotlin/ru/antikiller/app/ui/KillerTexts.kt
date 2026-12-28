@@ -17,6 +17,7 @@ import ru.antikiller.app.killers.KillerEntry
 import ru.antikiller.app.killers.KillerStatus
 import ru.antikiller.app.killers.PackageCheck
 import ru.antikiller.app.killers.PackageState
+import ru.antikiller.app.killers.SwitchState
 
 /** Слова о киллерах: из базы, а о незнакомых приложениях то, что видно в их коде и в журнале. */
 internal class KillerTexts(private val context: Context) {
@@ -31,6 +32,14 @@ internal class KillerTexts(private val context: Context) {
         } catch (_: PackageManager.NameNotFoundException) {
             packageName
         }
+    }
+
+    /** Есть ли приложение на телефоне; отключённое тоже считается. */
+    fun isInstalled(packageName: String): Boolean = try {
+        packages.getApplicationInfo(packageName, PackageManager.MATCH_DISABLED_COMPONENTS)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     fun local(text: Localized): String = text.get(language)
@@ -64,18 +73,31 @@ internal class KillerTexts(private val context: Context) {
         else -> entry.signature.loss?.get(language) ?: context.getString(R.string.killer_loss_nothing)
     }
 
-    fun check(check: PackageCheck): List<String> = listOf(
-        if (check.activity.pids.isEmpty()) context.getString(R.string.check_no_process)
-        else context.getString(R.string.check_process, check.activity.pids.joinToString()),
-        context.getString(if (check.activity.services.isEmpty()) R.string.check_no_service else R.string.check_service),
+    fun check(check: PackageCheck): List<String> = listOfNotNull(
+        process(check.pids),
+        context.getString(if (check.services.isEmpty()) R.string.check_no_service else R.string.check_service),
+        check.switch?.let {
+            context.getString(
+                when (it) {
+                    SwitchState.ON -> R.string.check_switch_on
+                    SwitchState.OFF -> R.string.check_switch_off
+                    SwitchState.UNKNOWN -> R.string.check_switch_unknown
+                },
+            )
+        },
         context.getString(R.string.check_kills, check.killsSinceBoot),
     )
+
+    fun process(pids: List<Int>): String =
+        if (pids.isEmpty()) context.getString(R.string.check_no_process) else context.getString(R.string.check_process, pids.joinToString())
 
     /** Что из отключённого вернулось или продолжает работать; `null`: ничего. */
     fun problem(status: KillerStatus, names: Map<String, String>): String? = listOfNotNull(
         list(R.string.watch_came_back, status.cameBack, names),
         list(R.string.watch_still_works, status.stillWorking, names),
     ).joinToString("\n").ifEmpty { null }
+
+    fun idle(status: KillerStatus, names: Map<String, String>): String? = list(R.string.killers_idle, status.idle, names)
 
     private fun list(text: Int, packages: List<String>, names: Map<String, String>) =
         if (packages.isEmpty()) null else context.getString(text, packages.joinToString { names[it] ?: it })
@@ -137,6 +159,7 @@ internal val CheckVerdict.textRes: Int
         CheckVerdict.IDLE_PROCESS -> R.string.verdict_idle
         CheckVerdict.STILL_WORKS -> R.string.verdict_still_works
         CheckVerdict.SWITCH_IS_ON -> R.string.verdict_switch_on
+        CheckVerdict.SWITCH_UNKNOWN -> R.string.verdict_switch_unknown
         CheckVerdict.CAME_BACK -> R.string.verdict_came_back
         CheckVerdict.REBOOT_NEEDED -> R.string.verdict_reboot
     }

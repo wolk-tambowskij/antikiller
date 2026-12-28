@@ -9,6 +9,7 @@ import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
+import ru.antikiller.adb.system.RunningProcess
 
 /** Приложения этого телефона, какими их видит Android. Читается без подключения. */
 class PhoneApps(private val context: Context) : InstalledApps {
@@ -33,6 +34,12 @@ class PhoneApps(private val context: Context) : InstalledApps {
         val name = process.substringBefore(':')
         return byProcess[name] ?: name.takeIf { state(it) != PackageState.MISSING }
     }
+
+    /** Номера процессов приложения, в том числе дополнительных: `пакет:имя`. */
+    fun pidsOf(packageName: String, running: List<RunningProcess>): List<Int> = running.filter { process ->
+        val name = process.name.substringBefore(':')
+        name == packageName || byProcess[name] == packageName
+    }.map { it.pid }
 
     override val closedByOwnerFrom: Set<String> by lazy {
         launchers() + resolve(Intent(Settings.ACTION_SETTINGS)) +

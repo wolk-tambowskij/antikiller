@@ -6,7 +6,11 @@ sealed interface DisableResult {
     data class Changed(val change: PackageChange) : DisableResult
 
     /** Механизм сам не выключился: переключатель должен выключить владелец на его экране. */
-    data class SwitchNeeded(val state: SwitchState) : DisableResult
+    data class SwitchNeeded(
+        val state: SwitchState,
+        /** Приложение было отключено, и его пришлось включить, чтобы открылся экран с переключателем. */
+        val wasDisabled: Boolean = false,
+    ) : DisableResult
 }
 
 /** @property isSwitchRestored вернулись ли прежние настройки механизма */
@@ -41,13 +45,16 @@ class DisableSteps(private val packages: PackageControl, private val switches: S
             var state = switches.state(switch)
             // Спросить некого: остаются настройки и слова владельца.
             if (!hasService && (isSwitchedOffByOwner || switches.isOffInSettings(switch))) state = SwitchState.OFF
+            val wasDisabled = packages.state(packageName) != PackageState.ENABLED
+            // Отключённое удаляется и так: на механизм это не влияет, а включать его ради догадки незачем.
+            if (state == SwitchState.UNKNOWN && wasDisabled && way == DisableWay.REMOVE) state = SwitchState.OFF
             if (state != SwitchState.OFF) {
                 // Экран переключателя открывается, только пока приложение включено.
-                if (packages.state(packageName) != PackageState.ENABLED) packages.enable(packageName)
+                if (wasDisabled) packages.enable(packageName)
                 if (hasService) state = switches.turnOff(switch)
             }
             if (state == SwitchState.UNKNOWN && isSwitchedOffByOwner) state = SwitchState.OFF
-            if (state != SwitchState.OFF) return DisableResult.SwitchNeeded(state)
+            if (state != SwitchState.OFF) return DisableResult.SwitchNeeded(state, wasDisabled)
         }
         return DisableResult.Changed(packages.disable(packageName, way, consent))
     }

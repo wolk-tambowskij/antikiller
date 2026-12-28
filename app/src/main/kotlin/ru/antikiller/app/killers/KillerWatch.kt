@@ -50,12 +50,15 @@ class KillerWatch(private val context: Context, private val killers: KillerCente
             if (status.isFirmwareNew) add(context.getString(R.string.watch_firmware))
             if (status.cameBack.isNotEmpty()) add(context.getString(R.string.watch_came_back, names(status.cameBack)))
             if (status.stillWorking.isNotEmpty()) add(context.getString(R.string.watch_still_works, names(status.stillWorking)))
+            if (status.idle.isNotEmpty()) add(context.getString(R.string.killers_idle, names(status.idle)))
+            if (status.unread.isNotEmpty()) add(context.getString(R.string.killers_unread, names(status.unread)))
+            if (status.isAllOff) add(context.getString(R.string.watch_good_text))
         }
         val hasProblem = status.cameBack.isNotEmpty() || status.stillWorking.isNotEmpty()
         when {
             hasProblem -> notify(CHECK_ID, builder(R.string.watch_problem_title, lines.joinToString("\n")))
             isAwaited || status.isFirmwareNew ->
-                notify(CHECK_ID, builder(R.string.watch_good_title, (lines + context.getString(R.string.watch_good_text)).joinToString("\n")))
+                notify(CHECK_ID, builder(R.string.watch_good_title, lines.joinToString("\n")))
         }
         if (killers.isLimitBack(status)) showLimit(status.limit!!.current)
         return true
@@ -90,7 +93,7 @@ class KillerWatch(private val context: Context, private val killers: KillerCente
 
     private suspend fun resetOutcome(timeout: Duration) = withTimeoutOrNull(timeout) { killers.outcome.filterNotNull().first() }
 
-    private fun names(packages: List<String>) = packages.joinToString { name ->
+    private fun names(packages: Collection<String>) = packages.joinToString { name ->
         killers.base.find(name)?.name?.get(context.getString(R.string.content_language)) ?: name
     }
 

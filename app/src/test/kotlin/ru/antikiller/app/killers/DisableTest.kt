@@ -158,6 +158,21 @@ class DisableTest {
     }
 
     @Test
+    fun `disabled app is removed even if the phone does not know about its switch`() = runBlocking {
+        val phone = FakePhone(dura to PackageState.DISABLED)
+        val result = steps(phone).disable(dura, base.find(dura), DisableWay.REMOVE, consent(dura, DisableWay.REMOVE))
+        assertEquals(DisableResult.Changed(PackageChange.Done(PackageState.REMOVED)), result)
+        assertEquals(listOf("pm uninstall -k --user 0 $dura"), phone.changes)
+    }
+
+    @Test
+    fun `app enabled for its switch is reported as such`() = runBlocking {
+        val phone = FakePhone(dura to PackageState.DISABLED).apply { duraSpeed = true; isDuraSpeedStubborn = true }
+        assertEquals(DisableResult.SwitchNeeded(SwitchState.ON, wasDisabled = true), steps(phone).disable(dura))
+        assertEquals(PackageState.ENABLED, phone.packages[dura])
+    }
+
+    @Test
     fun `reboot falls back to the second command and never hides a failure`() = runBlocking {
         class Phone(val answer: (String) -> ShellResult) : ShellExecutor {
             val commands = ArrayList<String>()

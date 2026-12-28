@@ -5,7 +5,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import ru.antikiller.adb.system.Kill
 import ru.antikiller.adb.system.KillKind
-import ru.antikiller.adb.system.PackageActivity
 import ru.antikiller.analyzer.killers.DisableLevel
 import ru.antikiller.analyzer.killers.KillCall
 import ru.antikiller.analyzer.killers.KillCode
@@ -130,13 +129,16 @@ class CatalogTest {
         fun verdict(
             state: PackageState = PackageState.DISABLED, pids: List<Int> = emptyList(), services: List<String> = emptyList(), kills: Int = 0,
             switch: SwitchState? = null, before: Boolean = false,
-        ) = PackageCheck(killer, state, PackageActivity(pids, services), kills, switch, before).verdict
+        ) = PackageCheck(killer, state, pids, services, kills, switch, before).verdict
         assertEquals(CheckVerdict.OFF, verdict())
         assertEquals(CheckVerdict.IDLE_PROCESS, verdict(pids = listOf(5)))
         assertEquals(CheckVerdict.STILL_WORKS, verdict(pids = listOf(5), services = listOf("a.S")))
         assertEquals(CheckVerdict.STILL_WORKS, verdict(kills = 1))
         assertEquals(CheckVerdict.CAME_BACK, verdict(PackageState.ENABLED))
         assertEquals(CheckVerdict.SWITCH_IS_ON, verdict(switch = SwitchState.ON))
+        assertEquals(CheckVerdict.SWITCH_UNKNOWN, verdict(switch = SwitchState.UNKNOWN))
+        assertEquals(CheckVerdict.IDLE_PROCESS, verdict(pids = listOf(5), switch = SwitchState.UNKNOWN))
+        assertEquals(CheckVerdict.OFF, verdict(switch = SwitchState.OFF))
         assertEquals(CheckVerdict.REBOOT_NEEDED, verdict(pids = listOf(5), before = true))
     }
 }

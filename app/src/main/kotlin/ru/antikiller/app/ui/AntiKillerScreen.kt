@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -25,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ru.antikiller.app.R
 
 internal enum class Tab(@param:StringRes val title: Int, @param:DrawableRes val icon: Int) {
@@ -53,7 +56,7 @@ fun AntiKillerScreen(start: StartViewModel) {
                             selected = tab == it,
                             onClick = { chosen = it },
                             icon = { Icon(painterResource(it.icon), contentDescription = null) },
-                            label = { Text(stringResource(it.title)) },
+                            label = { TabLabel(it.title) },
                         )
                     }
                 }
@@ -66,7 +69,7 @@ fun AntiKillerScreen(start: StartViewModel) {
                             selected = tab == it,
                             onClick = { chosen = it },
                             icon = { Icon(painterResource(it.icon), contentDescription = null) },
-                            label = { Text(stringResource(it.title)) },
+                            label = { TabLabel(it.title) },
                         )
                     }
                 }
@@ -81,4 +84,11 @@ fun AntiKillerScreen(start: StartViewModel) {
             }
         }
     }
+}
+
+/** Подпись вкладки не переносится посреди слова: при крупном шрифте она становится чуть мельче. */
+@Composable
+private fun TabLabel(@StringRes title: Int) {
+    val style = LocalTextStyle.current
+    Text(stringResource(title), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize))
 }

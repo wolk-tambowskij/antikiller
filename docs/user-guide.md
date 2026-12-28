@@ -143,10 +143,16 @@ Without a connection only the first two are visible, and nothing can be changed.
 Then restart the phone: AntiKiller offers it. After the restart a notification asks you to check the result.
 If you allowed restoring the connection, the check runs by itself.
 
-Two facts are shown separately. **Process: running** means Android has started the app; some apps are started
-even while disabled. **Service: working** and stops since the start mean it is still doing its job. If a disabled app
-has a process, **Remove for the user** is offered. The file stays in the system partition, and **Enable
-again** returns it. If the service is not working, removal is optional.
+Next to the state, every card shows whether the app has a process now. The details keep three facts apart:
+
+- **Process: running** means Android has started the app. Some system apps are started even while disabled, and the
+  card and the top of the tab then say so.
+- **Service: working** and stops since the phone started mean the app is still doing its job.
+- **Mechanism in the system** appears for apps such as DuraSpeed, whose work is done elsewhere.
+
+**Remove for the user** is offered for any disabled app. It is worth doing when a disabled app keeps a process or still
+works; otherwise it is optional, and the dialog says which case this is. The file stays in the system partition, and
+**Enable again** returns the app.
 
 **DuraSpeed** works inside the system, and its app is only a screen with a switch. AntiKiller turns the
 mechanism off first and disables the app only when the phone confirms it. If the commands do not help, it asks you to
@@ -159,6 +165,43 @@ comes back after a restart, a notification with the same button appears. AntiKil
 A firmware update can bring disabled apps back. AntiKiller compares the state on every start and tells you: the
 result is at the top of the tab. If you enabled such an app yourself, press **Keep enabled** and the reminder
 goes away. Everything you disabled stays in the list, even when the log no longer mentions it.
+
+## Exception lists
+
+The **Exception lists** card on the Killers tab opens the lists of apps that the phone should not stop. A connection
+is needed.
+
+| List | Where it exists | What you can do |
+|---|---|---|
+| Battery saving exceptions | Every phone | Change. Entries set by the firmware are shown but cannot be cleared |
+| Screen Off Killer exceptions | Phones with Screen Off Killer | Change, or return the built-in list |
+| List from the firmware for Screen Off Killer | If the firmware has the file | View |
+| DuraSpeed exceptions and its system parts | Phones with DuraSpeed, if it shows them | View: how to write them is not known |
+
+All of them open the same screen: search, **User apps** and **System** tabs, apps already in the list first. Tap an app to
+select it. Nothing changes until you press **Save** and confirm: the window names what is added and what is
+removed. Then AntiKiller reads the list back and tells you whether the phone accepted it.
+
+- **Not on the phone** shows names that are in the list but not installed. They stay unless you clear them.
+- Theme overlays and other packages without a program are not offered: they have nothing to run.
+- **Battery saving exceptions** also allow the app to work in the background, the same as “Unrestricted” in Android
+  settings. The previous permission returns when you remove the app from the list. Android respects this list, vendor killers
+  not always: Screen Off Killer looks at it only 15 minutes after the screen turns off.
+- **Screen Off Killer exceptions** replace its built-in list entirely, so on the first opening the built-in apps are
+  already selected. No restart is needed. If no app is left, the built-in list takes effect again. While Screen Off
+  Killer is disabled, the list has no effect.
+
+If the firmware has its own screen for autostart or background work and it can be opened from another app, the card has a
+button for it.
+
+## Firmware report
+
+**Journal → Firmware report → Share the report** makes a text file for teaching AntiKiller an unknown phone: the model and
+version, codes and killers found, system apps and screens with similar names, and the phone's answers to reading
+commands. Run both searches and connect first, otherwise those parts are empty.
+
+The apps you installed are replaced with a mark, lists you made are shown only as numbers, and addresses and long numbers are
+hidden. The file goes only where you send it; you can open it in any text viewer first.
 
 ## Journal
 

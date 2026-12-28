@@ -31,6 +31,8 @@ data class SwitchBackup(
 /** Вывод вида «имя: значение», где длинное значение может продолжаться на следующих строках. */
 class KeyedDump private constructor(private val values: Map<String, String>) {
 
+    operator fun contains(key: String) = key.lowercase() in values
+
     fun flag(key: String): Boolean? = values[key.lowercase()]?.let(::flagOf)
 
     /** Имена пакетов из списка. */
@@ -78,6 +80,11 @@ class SwitchControl(private val shell: ShellExecutor, private val user: Int) {
             answers.first() == false -> SwitchState.OFF
             else -> SwitchState.UNKNOWN
         }
+    }
+
+    /** Служба, а если она молчит, то настройки: они могут только подтвердить, что механизм выключен. */
+    suspend fun stateOrSettings(switch: KillerSwitch): SwitchState = state(switch).let {
+        if (it == SwitchState.UNKNOWN && isOffInSettings(switch)) SwitchState.OFF else it
     }
 
     /** Запасная проверка, когда служба не отвечает: значения настроек, которые меняет её переключатель. */

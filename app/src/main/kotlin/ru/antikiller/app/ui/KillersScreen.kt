@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -35,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -56,9 +59,12 @@ import ru.antikiller.app.killers.SwitchState
 import java.text.DateFormat
 
 @Composable
-fun KillersScreen(model: KillersViewModel = viewModel()) {
+fun KillersScreen(model: KillersViewModel = viewModel(), listsModel: ListsViewModel = viewModel()) {
     val configuration = LocalConfiguration.current
-    LaunchedEffect(configuration) { model.onConfiguration(configuration) }
+    LaunchedEffect(configuration) {
+        model.onConfiguration(configuration)
+        listsModel.onConfiguration(configuration)
+    }
 
     val content by model.content.collectAsStateWithLifecycle()
     val work by model.work.collectAsStateWithLifecycle()
@@ -67,9 +73,16 @@ fun KillersScreen(model: KillersViewModel = viewModel()) {
     val outcome by model.outcome.collectAsStateWithLifecycle()
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var asksReboot by rememberSaveable { mutableStateOf(false) }
+    val lists by listsModel.content.collectAsStateWithLifecycle()
+    val openList by listsModel.open.collectAsStateWithLifecycle()
+    // Живёт снаружи обоих экранов: после возвращения из списка исключений вкладка остаётся на том же месте.
+    val scroll = rememberLazyListState()
 
     val shown = content ?: return
     val connected = connection != null
+    val listOutcome by listsModel.outcome.collectAsStateWithLifecycle()
+    listOutcome?.let { SavedDialog(it, listsModel::appName, listsModel::outcomeShown) }
+    openList?.let { return ListScreen(it, listsModel, connected) }
     // Пока идёт одно действие, начинать другое нельзя. Простое чтение ничему не мешает.
     val canChange = connected && work !is KillerWork.Changing && work !is KillerWork.Scanning
 
@@ -84,17 +97,19 @@ fun KillersScreen(model: KillersViewModel = viewModel()) {
             onEnable = { model.enable(row.packageName) },
             onKeep = { model.keepEnabled(row.packageName) },
             onProperty = model::setProperty,
+            onList = lists.cards.find { it.packageName == row.packageName }?.let { { listsModel.open(it.id) } },
         )
         HorizontalDivider()
     }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = 840.dp).fillMaxSize().testTag("killers")) {
+        LazyColumn(Modifier.widthIn(max = 840.dp).fillMaxSize().testTag("killers"), scroll) {
             item(key = "status") { StatusCard(shown, work, connected, onScan = model::scan, onCancel = model::cancelScan) }
             if (shown.status.isRebootNeeded) item(key = "reboot") { RebootCard(connected) { asksReboot = true } }
             if (shown.status.readMillis != null) item(key = "limit") {
                 LimitCard(shown.status.limit, shown.isLimitBack, canChange, onReset = model::resetLimit)
             }
+            item(key = "lists") { ListsSection(lists, connected, onOpen = listsModel::open) }
             group("known", shown.known, R.string.killers_known, null, item)
             group("suspicions", shown.suspicions, R.string.killers_suspicions, R.string.killers_suspicions_text, item)
             group("untouchable", shown.untouchable, R.string.killers_untouchable, R.string.killers_untouchable_text, item)
@@ -155,6 +170,7 @@ private fun StatusCard(content: KillersContent, work: KillerWork?, connected: Bo
         if (status.isFirmwareNew) Text(stringResource(R.string.watch_firmware), color = MaterialTheme.colorScheme.primary)
         status.readMillis?.let { Small(stringResource(R.string.killers_read, DateUtils.formatSameDayTime(it, System.currentTimeMillis(), DateFormat.MEDIUM, DateFormat.SHORT).toString())) }
         content.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        content.idle?.let { Text(it) }
         if (status.isAllOff) Text(stringResource(R.string.killers_all_off), color = MaterialTheme.colorScheme.primary)
         if (!connected && status.isCheckAwaited) Text(stringResource(R.string.killers_check_awaited), color = MaterialTheme.colorScheme.primary)
         else if (!connected) Small(stringResource(R.string.killers_not_connected))
@@ -201,6 +217,8 @@ private fun KillerItem(
     onEnable: () -> Unit,
     onKeep: () -> Unit,
     onProperty: (String, Boolean) -> Unit,
+    /** Открыть список исключений этого механизма, если он есть. */
+    onList: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     Column(
@@ -212,7 +230,10 @@ private fun KillerItem(
     ) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
             Text(row.name, style = MaterialTheme.typography.titleMedium)
-            StateBadge(row)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StateBadge(row)
+                if (row.isRunning != null && !row.entry.isProtected) ProcessBadge(row.isRunning)
+            }
         }
         if (row.name != row.packageName) Small(row.packageName)
         Text(
@@ -222,13 +243,17 @@ private fun KillerItem(
             overflow = TextOverflow.Ellipsis,
         )
         row.verdict?.let { verdict ->
-            val isBad = verdict == CheckVerdict.CAME_BACK || verdict == CheckVerdict.STILL_WORKS || verdict == CheckVerdict.SWITCH_IS_ON
             Text(
                 stringResource(verdict.textRes),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isBad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                color = when (verdict) {
+                    CheckVerdict.CAME_BACK, CheckVerdict.STILL_WORKS, CheckVerdict.SWITCH_IS_ON -> MaterialTheme.colorScheme.error
+                    CheckVerdict.OFF -> MaterialTheme.colorScheme.primary
+                    CheckVerdict.IDLE_PROCESS, CheckVerdict.SWITCH_UNKNOWN, CheckVerdict.REBOOT_NEEDED -> Color.Unspecified
+                },
             )
         }
+        if (row.isUnread) Text(stringResource(R.string.killer_unread), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         row.kills?.let { Small(it) }
         if (!isExpanded) return@Column
 
@@ -248,7 +273,7 @@ private fun KillerItem(
             else Small(stringResource(if (property.isOn) R.string.property_on else R.string.property_off, property.title, property.name))
         }
         if (row.properties.isNotEmpty() && !isRoot) Small(stringResource(R.string.property_needs_root))
-        if (row.canRemove) Small(stringResource(R.string.remove_text))
+        if (row.canRemove && row.isRunning == true) Small(stringResource(R.string.remove_hint))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (row.canDisable) {
                 FilledTonalButton(onClick = { onDisable(DisableWay.DISABLE) }, enabled = canChange) {
@@ -262,12 +287,21 @@ private fun KillerItem(
                 OutlinedButton(onClick = onEnable, enabled = canChange) { Text(stringResource(R.string.killer_enable)) }
             }
             if (row.verdict == CheckVerdict.CAME_BACK) OutlinedButton(onClick = onKeep) { Text(stringResource(R.string.killer_keep)) }
+            if (onList != null) OutlinedButton(onClick = onList) { Text(stringResource(R.string.killer_list)) }
             if (row.entry.state != PackageState.REMOVED) {
                 OutlinedButton(onClick = { SettingsScreens.app(context, row.packageName) }) { Text(stringResource(R.string.killer_settings)) }
             }
         }
         if (!canChange && (row.canDisable || row.canEnable)) Small(stringResource(R.string.killers_connect_to_change))
     }
+}
+
+/** Процесс бывает и у отключённого приложения, поэтому он виден сразу, а не только в подробностях. */
+@Composable
+private fun ProcessBadge(isRunning: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = if (isRunning) cautionColors() else colors.surfaceContainerHighest to colors.onSurface
+    Badge(stringResource(if (isRunning) R.string.process_running else R.string.process_absent), container, content)
 }
 
 @Composable
@@ -297,6 +331,7 @@ private fun DisableDialog(pending: PendingDisable, onConfirm: () -> Unit, onDism
                 Text(row.loss)
                 if (row.entry.signature?.verified != true) Text(stringResource(R.string.killer_not_verified))
                 Text(stringResource(if (isRemoval) R.string.remove_text else R.string.disable_reversible))
+                if (isRemoval && row.isRunning != null) Text(stringResource(if (row.isRunning) R.string.remove_running else R.string.remove_optional))
                 if (row.needsWarning) UnderstoodRow(understood) { understood = it }
             }
         },
@@ -369,14 +404,19 @@ private fun SwitchDialog(outcome: KillerOutcome.SwitchNeeded, content: KillersCo
     val context = LocalContext.current
     val row = content.find(outcome.packageName)
     val name = row?.name ?: outcome.packageName
+    val cancel = {
+        model.outcomeShown()
+        if (outcome.wasDisabled) model.leaveDisabled(outcome.packageName)
+    }
     AlertDialog(
-        onDismissRequest = model::outcomeShown,
+        onDismissRequest = cancel,
         modifier = Modifier.testTag("switch"),
         title = { Text(stringResource(R.string.switch_title, name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(if (outcome.state == SwitchState.ON) R.string.switch_is_on else R.string.switch_unknown, name))
                 Text(stringResource(R.string.switch_steps, name))
+                if (outcome.wasDisabled) Text(stringResource(R.string.switch_was_disabled))
                 OutlinedButton(
                     onClick = {
                         val opened = row?.entry?.signature?.screens.orEmpty().any { SettingsScreens.own(context, it) }
@@ -388,6 +428,8 @@ private fun SwitchDialog(outcome: KillerOutcome.SwitchNeeded, content: KillersCo
         confirmButton = {
             TextButton(onClick = { model.outcomeShown(); model.switchedOff(outcome.packageName, outcome.way) }) { Text(stringResource(R.string.switch_done)) }
         },
-        dismissButton = { TextButton(onClick = model::outcomeShown) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = {
+            TextButton(onClick = cancel) { Text(stringResource(if (outcome.wasDisabled) R.string.switch_leave_disabled else R.string.action_cancel)) }
+        },
     )
 }

@@ -2,6 +2,7 @@ package ru.antikiller.app
 
 import android.app.Notification
 import android.app.NotificationManager
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -110,6 +111,40 @@ class KillersTest {
         assertEquals(KillerOutcome.Changed(name, PackageState.ENABLED), after { killers.enable(name) })
         assertTrue("package:$name" in testShell("pm list packages -e --user 0").lines())
         assertEquals(PackageState.ENABLED, PhoneApps(app).state(name))
+    }
+
+    /** Замечания к 0.1.5: запущенный процесс отключённого приложения виден сразу, а удаление предлагается независимо от процесса. */
+    @Test
+    fun processOfDisabledAppIsVisible() {
+        val name = HARMLESS.first { PhoneApps(app).state(it) == PackageState.ENABLED }
+        assertEquals(KillerOutcome.Changed(name, PackageState.DISABLED), disable(name, DisableWay.DISABLE))
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                open()
+                runBlocking { killers.refresh().await() }
+                val card = hasTestTag("killer:$name")
+                fun waitOnCard(text: Int) = screen.waitUntil(60_000) {
+                    screen.onAllNodes(hasAnyAncestor(card) and hasText(app.getString(text)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                }
+                screen.onNodeWithTag("killers").performScrollToNode(card)
+                waitOnCard(R.string.process_absent)
+                screen.onNode(card).performClick()
+                waitOnCard(R.string.killer_remove)
+
+                // Процесс с именем приложения: сама система отключённое приложение на эмуляторе не запускает.
+                val process = "(exec -a $name /system/bin/sh -c 'sleep 60; :') </dev/null >/dev/null 2>&1 &"
+                runBlocking {
+                    manager.run(ShellCommand.change(process))
+                    killers.refresh().await()
+                }
+                assertEquals(1, killers.status.value!!.checks[name]!!.pids.size)
+                waitOnCard(R.string.process_running)
+                waitOnCard(R.string.killer_remove)
+                waitOnCard(R.string.remove_hint)
+            }
+        } finally {
+            assertEquals(KillerOutcome.Changed(name, PackageState.ENABLED), after { killers.enable(name) })
+        }
     }
 
     /** Прошивка вернула и приложение, и лимит: об этом сообщают уведомления, а лимит снимает кнопка в одном из них. */

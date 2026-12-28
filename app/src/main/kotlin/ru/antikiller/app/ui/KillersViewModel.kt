@@ -39,17 +39,21 @@ data class KillerRow(
     val loss: String,
     val phones: String?,
     val verdict: CheckVerdict?,
+    /** Запущен ли процесс; `null`: телефон ещё не читали. */
+    val isRunning: Boolean?,
+    /** Телефон не ответил, что с отключённым приложением. */
+    val isUnread: Boolean,
     /** Процесс, служба и остановки: по отдельности, это разные факты. */
     val facts: List<String>,
     val properties: List<PropertyRow>,
 ) {
     val packageName get() = entry.packageName
-    val canDisable get() = !entry.isProtected && (entry.state == PackageState.ENABLED || verdict == CheckVerdict.SWITCH_IS_ON)
+    val canDisable get() = !entry.isProtected &&
+        (entry.state == PackageState.ENABLED || verdict == CheckVerdict.SWITCH_IS_ON || verdict == CheckVerdict.SWITCH_UNKNOWN)
     val canEnable get() = entry.state == PackageState.DISABLED || entry.state == PackageState.REMOVED
 
-    /** Удаление для пользователя имеет смысл, когда отключённое приложение всё равно запускается. */
-    val canRemove get() = !entry.isProtected && entry.state == PackageState.DISABLED &&
-        (verdict == CheckVerdict.IDLE_PROCESS || verdict == CheckVerdict.STILL_WORKS)
+    /** Следующая ступень после отключения. Решает владелец, а запущен ли процесс, написано рядом. */
+    val canRemove get() = !entry.isProtected && entry.state == PackageState.DISABLED
 }
 
 data class KillersContent(
@@ -62,6 +66,8 @@ data class KillersContent(
     val isLimitBack: Boolean,
     /** Что из отключённого вернулось или продолжает работать. */
     val problem: String?,
+    /** Что отключено, но запускается. */
+    val idle: String?,
 ) {
     fun find(packageName: String): KillerRow? = (known + suspicions + untouchable).firstOrNull { it.packageName == packageName }
 }
@@ -104,6 +110,7 @@ class KillersViewModel(private val app: Application) : AndroidViewModel(app) {
     fun keepEnabled(packageName: String) = killers.keepEnabled(packageName)
     fun setProperty(name: String, isOn: Boolean) = killers.setProperty(name, if (isOn) "1" else "0")
     fun outcomeShown() = killers.outcomeShown()
+    fun leaveDisabled(packageName: String) = killers.leaveDisabled(packageName)
 
     /** Сначала окно с тем, что пропадёт. */
     fun askToDisable(row: KillerRow, way: DisableWay) {
@@ -131,6 +138,7 @@ class KillersViewModel(private val app: Application) : AndroidViewModel(app) {
         val rows = status.report.entries.map { row(it, status, texts) }
         val (untouchable, others) = rows.partition { it.entry.isProtected }
         val report = status.report
+        val names = rows.associate { it.packageName to it.name }
         return KillersContent(
             status = status,
             known = others.filter { !it.entry.isSuspicion },
@@ -142,7 +150,8 @@ class KillersViewModel(private val app: Application) : AndroidViewModel(app) {
                 report.byUnknown?.let { string(R.string.kills_by_unknown, it.count) },
             ),
             isLimitBack = killers.isLimitBack(status),
-            problem = texts.problem(status, rows.associate { it.packageName to it.name }),
+            problem = texts.problem(status, names),
+            idle = texts.idle(status, names),
         )
     }
 
@@ -158,7 +167,9 @@ class KillersViewModel(private val app: Application) : AndroidViewModel(app) {
             loss = texts.loss(entry),
             phones = entry.signature?.phones?.let(texts::local),
             verdict = check?.verdict,
-            facts = check?.takeIf { it.isOff }?.let(texts::check).orEmpty(),
+            isRunning = status.pids?.let { !it[entry.packageName].isNullOrEmpty() },
+            isUnread = entry.packageName in status.unread,
+            facts = check?.takeIf { it.isOff }?.let(texts::check) ?: listOfNotNull(status.pids?.let { texts.process(it[entry.packageName].orEmpty()) }),
             properties = entry.signature?.properties.orEmpty().mapNotNull { property ->
                 status.properties[property.name]?.let { PropertyRow(property.name, texts.local(property.title), isOn = it != "0") }
             },

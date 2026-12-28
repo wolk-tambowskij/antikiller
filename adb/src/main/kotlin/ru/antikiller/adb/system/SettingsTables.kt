@@ -23,10 +23,17 @@ suspend fun ShellExecutor.getSetting(user: Int, setting: SettingKey): String? =
 
 /** @param value `null`: удалить настройку. @return совпало ли прочитанное после команды значение */
 suspend fun ShellExecutor.putSetting(user: Int, setting: SettingKey, value: String?): Boolean {
-    val command = if (value == null) "delete --user $user ${setting.table} ${setting.key}" else "put --user $user ${setting.table} ${setting.key} ${shellQuote(value)}"
-    changeState("settings $command")
+    if (value != null) {
+        changeState("settings put --user $user ${setting.table} ${setting.key} ${shellQuote(value)}")
+    } else {
+        val answer = changeState("settings delete --user $user ${setting.table} ${setting.key}")
+        // На старых Android удаление не принимает --user и ничего не делает. Без него речь об основном пользователе.
+        if (user == 0 && NO_USER_IN_DELETE in answer) changeState("settings delete ${setting.table} ${setting.key}")
+    }
     return getSetting(user, setting) == value
 }
+
+private const val NO_USER_IN_DELETE = "--user not supported"
 
 /**
  * Меняющая команда. Если связь оборвалась, команда могла и выполниться: повторять её нельзя, что

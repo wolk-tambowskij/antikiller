@@ -23,6 +23,7 @@ import ru.antikiller.adb.system.KillReader
 import ru.antikiller.adb.system.LimitReset
 import ru.antikiller.adb.system.ProcessLimit
 import ru.antikiller.adb.system.ProcessLimitControl
+import ru.antikiller.adb.system.RunningProcess
 import ru.antikiller.adb.system.getProperty
 import ru.antikiller.adb.system.putProperty
 import ru.antikiller.analyzer.killers.KillerBase
@@ -39,6 +40,10 @@ data class KillerStatus(
     val limit: ProcessLimit?,
     /** Проверка отключённых приложений. */
     val checks: Map<String, PackageCheck>,
+    /** Приложение → номера его процессов; `null`: ещё не читали. */
+    val pids: Map<String, List<Int>>?,
+    /** Отключённые приложения, о которых телефон не ответил. */
+    val unread: Set<String>,
     /** Свойства, которыми управляются киллеры: имя → значение. */
     val properties: Map<String, String?>,
     val code: SavedKillCode,
@@ -55,8 +60,11 @@ data class KillerStatus(
     val stillWorking get() =
         checks.values.filter { it.verdict == CheckVerdict.STILL_WORKS || it.verdict == CheckVerdict.SWITCH_IS_ON }.map { it.packageName }
 
-    /** Отключённое есть, и после перезагрузки оно не вернулось и не работает. */
-    val isAllOff get() = checks.isNotEmpty() && checks.values.all { it.verdict == CheckVerdict.OFF || it.verdict == CheckVerdict.IDLE_PROCESS }
+    /** Отключено и никого не останавливает, но процесс запущен. */
+    val idle get() = checks.values.filter { it.verdict == CheckVerdict.IDLE_PROCESS }.map { it.packageName }
+
+    /** Отключённое есть, и после перезагрузки оно не вернулось и не запускалось. */
+    val isAllOff get() = checks.isNotEmpty() && unread.isEmpty() && checks.values.all { it.verdict == CheckVerdict.OFF }
 }
 
 sealed interface KillerWork {
@@ -69,7 +77,7 @@ sealed interface KillerWork {
 sealed interface KillerOutcome {
     data class Changed(val packageName: String, val state: PackageState, val isSwitchRestored: Boolean = true) : KillerOutcome
     data class NotChanged(val packageName: String, val answer: String) : KillerOutcome
-    data class SwitchNeeded(val packageName: String, val way: DisableWay, val state: SwitchState) : KillerOutcome
+    data class SwitchNeeded(val packageName: String, val way: DisableWay, val state: SwitchState, val wasDisabled: Boolean) : KillerOutcome
     data class Forbidden(val packageName: String) : KillerOutcome
     data class LimitGone(val limit: ProcessLimit) : KillerOutcome
     data class LimitStays(val limit: ProcessLimit?, val answer: String) : KillerOutcome
@@ -186,11 +194,18 @@ class KillerCenter(
             memory.update { it.remember(packageName, original) }
         }
         when (val result = steps.disable(packageName, signature, way, consent, isSwitchedOffByOwner)) {
-            is DisableResult.SwitchNeeded -> KillerOutcome.SwitchNeeded(packageName, way, result.state)
+            is DisableResult.SwitchNeeded -> KillerOutcome.SwitchNeeded(packageName, way, result.state, result.wasDisabled)
             is DisableResult.Changed -> outcomeOf(packageName, result.change).also { outcome ->
                 if (outcome is KillerOutcome.Changed) memory.update { it.disabled(packageName, bootCount()) }
             }
         }
+    }
+
+    /** Владелец отказался выключать переключатель сам: приложение возвращается в отключённое состояние, каким и было. */
+    fun leaveDisabled(packageName: String) = change { shell, user ->
+        val control = PackageControl(shell, user, protection)
+        val change = control.disable(packageName, DisableWay.DISABLE, DisableConsent.givenByOwner(packageName, DisableWay.DISABLE))
+        outcomeOf(packageName, change).takeIf { it !is KillerOutcome.Changed }
     }
 
     fun enable(packageName: String) = change { shell, user ->
@@ -238,6 +253,9 @@ class KillerCenter(
         }
     }
 
+    /** Кто и сколько раз останавливал приложения, дословно из журнала завершений. Кого именно, здесь не сказано. */
+    fun initiators(): List<Pair<String, Int>> = history.value.kills.groupingBy { "${it.kind}  ${it.by ?: "?"}" }.eachCount().toList().sortedByDescending { it.second }
+
     /** Есть ли что проверять после загрузки телефона. */
     fun hasSomethingToCheck(): Boolean = memory.value.let { it.disabled.isNotEmpty() || it.wasLimitReset }
 
@@ -280,7 +298,7 @@ class KillerCenter(
 
     /** Прочитанное до действия больше не относится к тому, что изменилось. */
     private fun KillerStatus.after(outcome: KillerOutcome?) = when (outcome) {
-        is KillerOutcome.Changed -> copy(checks = checks - outcome.packageName)
+        is KillerOutcome.Changed -> copy(checks = checks - outcome.packageName, unread = unread - outcome.packageName)
         is KillerOutcome.LimitGone -> copy(limit = outcome.limit)
         else -> this
     }
@@ -316,12 +334,25 @@ class KillerCenter(
         val switches = SwitchControl(shell, user)
         val checker = Checker(shell, PackageControl(shell, user, protection), switches)
         val saved = memory.value
-        val checks = seen.report.entries.filter { it.state != PackageState.ENABLED || it.packageName in saved.disabled }
-            .associate { it.packageName to checker.check(it, it.killsSinceBoot, saved.awaitingReboot[it.packageName] == bootCount()) }
+        val running = RunningProcess.read(shell, now)
+        val apps = PhoneApps(context)
+        val pids = seen.report.entries.associate { it.packageName to apps.pidsOf(it.packageName, running) }
+        val checks = LinkedHashMap<String, PackageCheck>()
+        val unread = LinkedHashSet<String>()
+        for (entry in seen.report.entries) {
+            if (entry.state == PackageState.ENABLED && entry.packageName !in saved.disabled) continue
+            try {
+                checks[entry.packageName] = checker.check(entry, pids[entry.packageName].orEmpty(), saved.awaitingReboot[entry.packageName] == bootCount())
+            } catch (e: ShellException) {
+                // Одно приложение не ответило: это не повод молчать об остальных. Без связи продолжать нечем.
+                if (e is ShellException.ConnectFailed) throw e
+                unread += entry.packageName
+            }
+        }
         if (saved.fingerprint != null && saved.fingerprint != Build.FINGERPRINT) isFirmwareNew = true
         publish(
             seen.copy(
-                readMillis = now, limit = limit, checks = checks, properties = properties,
+                readMillis = now, limit = limit, checks = checks, pids = pids, unread = unread, properties = properties,
                 isCheckAwaited = false, isFirmwareNew = isFirmwareNew,
             ),
         )
@@ -347,6 +378,8 @@ class KillerCenter(
             readMillis = before?.readMillis,
             limit = before?.limit,
             checks = before?.checks.orEmpty(),
+            pids = before?.pids,
+            unread = before?.unread.orEmpty(),
             properties = before?.properties.orEmpty(),
             code = code,
             isRebootNeeded = memory.value.awaitingReboot.values.any { it == bootCount() },

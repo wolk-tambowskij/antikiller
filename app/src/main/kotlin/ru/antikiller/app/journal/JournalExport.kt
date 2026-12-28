@@ -1,37 +1,19 @@
 package ru.antikiller.app.journal
 
 import android.content.Context
-import android.content.Intent
 import android.os.Build
-import androidx.core.content.FileProvider
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import ru.antikiller.adb.journal.JournalEntry
 import ru.antikiller.app.BuildConfig
 import ru.antikiller.app.R
 import ru.antikiller.app.ui.labelRes
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 object JournalExport {
 
-    /** Отдаёт журнал текстовым файлом. Уходит он только туда, куда выберет владелец. */
-    suspend fun share(context: Context, entries: List<JournalEntry>) {
-        val file = withContext(Dispatchers.IO) {
-            File(context.cacheDir, "shared").apply { mkdirs() }
-                .resolve("antikiller-journal.txt")
-                .apply { writeText(text(context, entries)) }
-        }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("text/plain")
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.journal_export_title))
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(send, context.getString(R.string.journal_share)))
-    }
+    suspend fun share(context: Context, entries: List<JournalEntry>) =
+        TextShare.share(context, "antikiller-journal.txt", context.getString(R.string.journal_export_title)) { text(context, entries) }
 
     fun text(context: Context, entries: List<JournalEntry>): String = buildString {
         appendLine(context.getString(R.string.journal_export_title))

@@ -1,6 +1,7 @@
 package ru.antikiller.app.connection
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -23,8 +24,14 @@ object SettingsScreens {
         open(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
     /** Собственный экран приложения. @return false, если открыть его нельзя */
-    fun own(context: Context, action: String): Boolean = try {
-        context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun own(context: Context, action: String): Boolean = tryOpen(context, Intent(action))
+
+    /** Экран прошивки по его адресу. @return false, если открыть его нельзя */
+    fun screen(context: Context, packageName: String, activity: String): Boolean =
+        tryOpen(context, Intent().setComponent(ComponentName(packageName, activity)))
+
+    private fun tryOpen(context: Context, intent: Intent): Boolean = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
     } catch (_: ActivityNotFoundException) {
         false

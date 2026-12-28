@@ -172,6 +172,38 @@ starts with `app_process`. It calls `setProcessLimit(-1)`, the same as “Standa
 found by name through reflection: numbers of binder calls differ between firmware versions. Success is judged
 by `dumpsys activity settings`.
 
+## Exception lists
+
+| Part | What it does |
+|---|---|
+| `ListBase` | Exception lists of vendor mechanisms from `killers/lists.json`: format, address, texts |
+| `BatteryList`, `NameTypeSetting` | Read, change and read again. The only two formats that are written |
+| `DumpList`, `XmlList` | Read a command's output or a file |
+| `NameTypeList` | The `name;type#name;type` format without losses |
+| `BackgroundWork` | `appops` permission to work in the background |
+| `ListCenter` | Finds the lists that exist on the phone and saves changes one at a time |
+| `AppDirectory`, `ListPage` | Names and icons in the background; what the selection screen shows |
+
+A save sends what was added and what was removed, not the whole list. The list is read right before writing, so a change
+made by someone else in the meantime survives. The result is judged by reading, and a changing command is never repeated.
+
+**`pri_morning_kill_white`.** Screen Off Killer splits the value by `#` and `;` without checks. An entry without a type, or an
+empty one at the start or in the middle, stops the parsing, and the whole list is ignored. `NameTypeList` reports such a
+list as unreadable and repairs it on saving. Entries about processes and unknown types stay as they are. A list
+with at least one package replaces both the built-in list and the packages from `/system/etc/pre_morning_kill_list.xml`,
+so both are the starting point of the first save. This was read in the code of the reference APK.
+
+**Battery.** `dumpsys deviceidle whitelist` answers with exit code 0 even for an unknown package. `RUN_ANY_IN_BACKGROUND` does
+not exist on Android 8, so the operation is chosen by the answer of `cmd appops get`. Android 8 also does not
+keep a record equal to the default mode, so a missing record after `allow` means it is allowed, and its `settings delete` does
+not accept `--user`.
+
+**Autostart screens** in `lists.json` come from public lists and are not verified. A button appears only if the
+screen exists on the phone, is exported and needs no permission.
+
+**Firmware report.** `FirmwareReport` only reads. Settings are filtered with `grep` on the phone, so unrelated ones do not get
+even into the journal. `Privacy` then hides apps installed by the owner, addresses and long numbers in the whole text.
+
 ## Firmware-specific data
 
 Everything about a particular firmware is in JSON files in `app/src/main/assets`, not in code. Texts
@@ -182,6 +214,7 @@ in these files exist in both languages, and a unit test checks that.
 | `firmware_hints.json` | Advice for firmware that restricts the shell user |
 | `codes/dictionary.json` | Names, descriptions, risks and warnings for known codes. The key is package and code; `*` means any phone. `versionCode` is the version of the app the entry was checked for |
 | `killers/base.json` | Known killers: what they do, level, what is lost, how to turn off a mechanism that lives apart from its app, names used in the log. Also the list of packages that must not be disabled |
+| `killers/lists.json` | Exception lists of vendor mechanisms: format, address, built-in contents. Also autostart screens of different manufacturers |
 | `codes/formats.json` | How to dial a code, by the action of its receiver. `isConfirmed: false` marks a format that was not checked on a phone |
 
 ## Launcher icon

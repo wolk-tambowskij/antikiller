@@ -23,6 +23,10 @@
   formats of different Android versions.
 - `DisableTest` covers bans, consents, the order of steps for DuraSpeed, a lost connection and refusals of the
   firmware with a simulated phone. `CatalogTest` covers merging the sources and the conclusions after a restart.
+- `ListsTest` covers the `name;type` format without losses, damaged and empty values, unknown packages, the built-in list,
+  battery exceptions, the background permission, and what the selection screen shows. `PrivacyTest` checks what is
+  hidden in the firmware report.
+- `RussianTextsTest` checks that every Russian text addresses the owner in the same informal way.
 - `ShellBasicsTest` checks quoting with a real `sh`, package names, and the journal.
 
 ## Emulators
@@ -38,8 +42,11 @@
 - `TcpConnectionTest`: the app connects to the emulator's adbd at `127.0.0.1:5555`, runs commands, and opens on
   the codes tab only while connected. An
   emulator's adbd does not listen on TCP by itself, so the script opens the port with `adb reverse`.
+- `ListsTest`: a battery exception is added and removed through the screen, and the background permission returns to its
+  previous value; the `pri_morning_kill_white` setting is written without losing unknown entries and is deleted; the
+  firmware report has no apps installed by the owner.
 - `KillersTest`: a hidden limit of 18 processes is set and reset with the button; a harmless system app is
-  disabled, removed for the user and returned; apps the phone needs cannot be disabled; a real force stop is
+  disabled, removed for the user and returned; the process of a disabled app is shown on its card; apps the phone needs cannot be disabled; a real force stop is
   found in the log; an app and a limit that come back are reported in notifications, and the button there
   resets the limit; the search finishes and finds no killers in the stock image.
 - `WirelessPairingTest`: Android 11 and newer. Pairing with a code from the settings screen, then Wi-Fi
@@ -57,6 +64,7 @@ Only the owner of the reference phone, RugOne Xever 7 Pro with Android 16, can c
 - firmware restrictions of the shell user;
 - the list of codes and its descriptions;
 - real killers: whether DuraSpeed obeys the commands, and whether disabled apps stay off after a restart;
+- whether Screen Off Killer obeys its exception list written by AntiKiller, and what DuraSpeed's lists look like;
 - whether the process limit is reset on its firmware and whether it comes back;
 - whether the phone's own Phone app runs a code. The AOSP one in the Android 8 emulator does not: it runs a
   code only when it is typed or pasted.

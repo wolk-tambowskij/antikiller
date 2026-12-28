@@ -100,3 +100,9 @@ dependencies {
     androidTestImplementation(libs.kotlin.test)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// Тесты читают эти файлы напрямую: без пометки Gradle не заметит, что они изменились.
+tasks.withType<Test>().configureEach {
+    inputs.files(fileTree("src/main/assets"), "src/main/res/values-ru/strings.xml", rootProject.file("README.ru.md"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

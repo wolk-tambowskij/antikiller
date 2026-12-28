@@ -9,6 +9,8 @@
   never sent anywhere.
 - The history of stopped apps (who stopped what and when, 30 days) and the previous state of disabled apps
   stay in the app's private directory.
+- The firmware report is made only when you press its button and goes only where you send it. Apps you installed are
+  replaced with a mark in it.
 - The journal stays on the phone until you share it. It can contain names of installed apps.
 - The pairing key is stored in the app's private directory. It is excluded from cloud backup and from
   transfer to another phone.
@@ -39,6 +41,8 @@ Shizuku adds its own permission for the connection between the two apps.
 - Apps are disabled only for the current user and only with commands that can be undone. Removal is always
   `pm uninstall -k --user`, the file in the system partition stays.
 - Packages the phone cannot work without are never disabled. The ban is in `PackageControl`, and tests cover it.
+- Exception lists are written only after a window that names what is added and removed. Lists in an unknown format are only
+  shown. System partitions are never written, so a list that lives there can only be viewed.
 - The process limit is reset only by a button, even if the firmware sets it again.
 - The previous value of every changed setting is saved and can be returned.
 

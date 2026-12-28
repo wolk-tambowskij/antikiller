@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +37,8 @@ import ru.antikiller.adb.journal.JournalEntry
 import ru.antikiller.app.R
 import ru.antikiller.app.graph
 import ru.antikiller.app.journal.JournalExport
+import ru.antikiller.app.journal.TextShare
+import ru.antikiller.app.report.FirmwareReport
 
 @Composable
 fun JournalScreen() {
@@ -62,6 +65,7 @@ fun JournalScreen() {
                     if (entries.isEmpty()) Text(stringResource(R.string.journal_empty))
                 }
             }
+            item { ReportCard() }
             items(newestFirst, key = { it.id }) { entry ->
                 if (entry.event != null) EventRow(entry) else CommandRow(entry)
                 HorizontalDivider()
@@ -76,6 +80,32 @@ fun JournalScreen() {
             onConfirm = journal::clear,
             onDismiss = { confirmClear = false },
         )
+    }
+}
+
+/** Отчёт о прошивке: по нему базу можно дополнить для незнакомого телефона. */
+@Composable
+private fun ReportCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val title = stringResource(R.string.report_title)
+    var isBuilding by remember { mutableStateOf(false) }
+    Section(title, Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Text(stringResource(R.string.report_text), style = MaterialTheme.typography.bodyMedium)
+        if (isBuilding) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Button(
+            onClick = {
+                isBuilding = true
+                scope.launch {
+                    try {
+                        TextShare.share(context, FirmwareReport.fileName(), title) { context.graph.report.build(context) }
+                    } finally {
+                        isBuilding = false
+                    }
+                }
+            },
+            enabled = !isBuilding,
+        ) { Text(stringResource(if (isBuilding) R.string.report_building else R.string.report_share)) }
     }
 }
 

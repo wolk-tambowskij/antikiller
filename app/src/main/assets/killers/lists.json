@@ -1,0 +1,84 @@
+{
+  "lists": [
+    {
+      "format": "name-type",
+      "id": "pri_morning_kill_white",
+      "package": "com.pri.screenoff.killer",
+      "title": { "ru": "Исключения Screen Off Killer", "en": "Screen Off Killer exceptions" },
+      "text": {
+        "ru": "Отмеченные приложения Screen Off Killer не останавливает ни после гашения экрана, ни ночью, в 03:01. Список перечитывается перед каждой очисткой, перезагрузка не нужна. Запись этого списка на живом телефоне ещё не проверялась.",
+        "en": "Screen Off Killer does not stop the selected apps, neither after the screen turns off nor at 03:01 at night. It rereads the list before every cleanup, so no restart is needed. Writing this list has not been checked on a real phone yet."
+      },
+      "setting": { "table": "system", "key": "pri_morning_kill_white" },
+      "builtIn": [
+        "com.viber.voip", "com.whatsapp", "com.twitter.android", "com.instagram.android", "com.facebook.lite",
+        "com.facebook.katana", "com.facebook.orca", "com.snapchat.android", "com.tencent.mm"
+      ],
+      "builtInFrom": { "file": "/system/etc/pre_morning_kill_list.xml", "tag": "PackageFilterList" }
+    },
+    {
+      "format": "xml",
+      "id": "pre_morning_kill_list",
+      "package": "com.pri.screenoff.killer",
+      "title": { "ru": "Список из прошивки: Screen Off Killer", "en": "List from the firmware: Screen Off Killer" },
+      "text": {
+        "ru": "Этот файл лежит в системном разделе, поэтому его можно только посмотреть.",
+        "en": "This file is in the system partition, so it can only be viewed."
+      },
+      "file": "/system/etc/pre_morning_kill_list.xml",
+      "packages": "PackageFilterList",
+      "processes": "ProtectProcessList"
+    },
+    {
+      "format": "dump",
+      "id": "duraspeed_apps",
+      "package": "com.mediatek.duraspeed",
+      "title": { "ru": "Исключения DuraSpeed", "en": "DuraSpeed exceptions" },
+      "text": {
+        "ru": "Приложения, которые DuraSpeed не останавливает. Как менять этот список командой, не установлено, поэтому его можно только посмотреть.",
+        "en": "Apps that DuraSpeed does not stop. How to change this list with a command is not known, so it can only be viewed."
+      },
+      "read": "dumpsys duraspeed config",
+      "key": "AppWhitelist"
+    },
+    {
+      "format": "dump",
+      "id": "duraspeed_platform",
+      "package": "com.mediatek.duraspeed",
+      "title": { "ru": "DuraSpeed: части системы", "en": "DuraSpeed: system parts" },
+      "text": {
+        "ru": "Системные приложения, которые DuraSpeed не останавливает. Список задан прошивкой, его можно только посмотреть.",
+        "en": "System apps that DuraSpeed does not stop. The firmware sets this list, so it can only be viewed."
+      },
+      "read": "dumpsys duraspeed config",
+      "key": "PlatformWhitelist"
+    }
+  ],
+  "batteryNotes": [
+    {
+      "package": "com.pri.screenoff.killer",
+      "text": {
+        "ru": "Screen Off Killer учитывает этот список только на 15-й минуте после гашения экрана, а на 3-й нет.",
+        "en": "Screen Off Killer looks at this list only 15 minutes after the screen turns off, not at the 3-minute cleanup."
+      }
+    }
+  ],
+  "screens": [
+    { "package": "com.miui.securitycenter", "activity": "com.miui.permcenter.autostart.AutoStartManagementActivity" },
+    { "package": "com.coloros.safecenter", "activity": "com.coloros.safecenter.permission.startup.StartupAppListActivity" },
+    { "package": "com.coloros.safecenter", "activity": "com.coloros.safecenter.startupapp.StartupAppListActivity" },
+    { "package": "com.oppo.safe", "activity": "com.oppo.safe.permission.startup.StartupAppListActivity" },
+    { "package": "com.vivo.permissionmanager", "activity": "com.vivo.permissionmanager.activity.BgStartUpManagerActivity" },
+    { "package": "com.iqoo.secure", "activity": "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity" },
+    { "package": "com.iqoo.secure", "activity": "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager" },
+    { "package": "com.letv.android.letvsafe", "activity": "com.letv.android.letvsafe.AutobootManageActivity" },
+    { "package": "com.huawei.systemmanager", "activity": "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
+    { "package": "com.huawei.systemmanager", "activity": "com.huawei.systemmanager.optimize.process.ProtectActivity" },
+    { "package": "com.oneplus.security", "activity": "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity" },
+    { "package": "com.asus.mobilemanager", "activity": "com.asus.mobilemanager.powersaver.PowerSaverSettings" },
+    { "package": "com.evenwell.powersaving.g3", "activity": "com.evenwell.powersaving.g3.exception.PowerSaverExceptionActivity" },
+    { "package": "com.samsung.android.lool", "activity": "com.samsung.android.sm.ui.battery.BatteryActivity" },
+    { "package": "com.samsung.android.sm", "activity": "com.samsung.android.sm.ui.battery.BatteryActivity" },
+    { "package": "com.transsion.phonemaster", "activity": "com.cyin.himgr.autostart.AutoStartActivity" }
+  ]
+}

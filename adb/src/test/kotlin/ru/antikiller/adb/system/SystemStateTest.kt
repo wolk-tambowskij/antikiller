@@ -70,7 +70,7 @@ class SystemStateTest {
     }
 
     @Test
-    fun `process and service are different facts`() = runTest {
+    fun `services of other packages are left out`() = runTest {
         val services = """
             ACTIVITY MANAGER SERVICES (dumpsys activity services)
               User 0 active services:
@@ -81,12 +81,13 @@ class SystemStateTest {
         """.trimIndent()
         assertEquals(
             listOf("com.vendor.cleaner.service.CleanService", "com.vendor.cleaner.Other"),
-            PackageActivity.parseServices(services, "com.vendor.cleaner"),
+            RunningServices.parse(services, "com.vendor.cleaner"),
         )
-        assertEquals(emptyList(), PackageActivity.parseServices("ACTIVITY MANAGER SERVICES (dumpsys activity services)\n  (nothing)", "com.a"))
+        assertEquals(emptyList(), RunningServices.parse("ACTIVITY MANAGER SERVICES (dumpsys activity services)\n  (nothing)", "com.a"))
 
-        val shell = FakeShell { if (it.startsWith("pidof")) "812 4511\n" else "  (nothing)" }
-        assertEquals(PackageActivity(listOf(812, 4511), emptyList()), PackageActivity.read(shell, PackageName.of("com.vendor.cleaner")))
+        val shell = FakeShell { services }
+        assertEquals(2, RunningServices.read(shell, PackageName.of("com.vendor.cleaner")).size)
+        assertEquals("dumpsys activity services com.vendor.cleaner", shell.commands.single().text)
     }
 
     @Test

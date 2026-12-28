@@ -53,6 +53,7 @@ run_tests CodeScreensTest screens
 run_tests CodesTest codes
 run_tests TcpConnectionTest tcp
 run_tests KillersTest killers
+run_tests ListsTest lists
 
 # Сопряжение по Wi-Fi нажимает на экраны настроек и зависит от образа эмулятора. Его неудача
 # видна в отчёте, но сборку не роняет: решающая проверка этого сценария идёт на телефоне.
