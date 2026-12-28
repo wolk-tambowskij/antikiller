@@ -62,7 +62,9 @@ changing a version, update the checksums:
 ```
 
 The last two options matter: without them Gradle skips finished tasks and misses their dependencies.
-The file covers building on Linux; macOS and Windows need the checksum of their own `aapt2`.
+Gradle also leaves out some parent POMs, and then a build with an empty cache fails, which is exactly
+what GitHub Actions does. `tools/complete_checksums.py` adds them; the commands are at the top of the
+script. The file covers building on Linux; macOS and Windows need the checksum of their own `aapt2`.
 
 JitPack is allowed for a single library, `com.github.Flyfish233:spake2-java`. Kadb needs it for
 pairing, and it is not published on Maven Central.

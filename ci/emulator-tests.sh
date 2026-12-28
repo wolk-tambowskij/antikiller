@@ -31,6 +31,9 @@ echo "Android API $api"
 serial=$(adb get-serialno)
 adb reverse tcp:5555 "tcp:$((${serial#emulator-} + 1))"
 
+# Окно «System UI isn't responding» на медленном эмуляторе закрывает экран приложения.
+adb shell settings put global hide_error_dialogs 1
+
 adb install -r -t "$apks/app-debug.apk"
 adb install -r -t "$apks/app-debug-androidTest.apk"
 if [ "$api" -ge 33 ]; then

@@ -89,8 +89,9 @@ per density, and there is deliberately no `<adaptive-icon>` and no `roundIcon`:
   black plate in the shape of the mask.
 - A bitmap has no mask, so Android has nothing to cut.
 
-The limit of this approach: launchers built on newer AOSP code (Pixel Launcher and others) put every
-non-adaptive icon on a white plate of their own. An app cannot turn that off, only the launcher can.
+The limit of this approach: a launcher may add its own plate. Launchers built on AOSP code have put
+every non-adaptive icon of a modern app on a white plate since Android 8. An app cannot turn that off,
+only the launcher can. Android's own screens, such as App info, show the outline.
 
 The Android 12+ splash screen uses the same artwork through `splash_icon.xml`, with an inset that keeps
 it inside the circle visible there.
