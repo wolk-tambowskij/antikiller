@@ -10,10 +10,9 @@
 
 ## Installing and updating
 
-1. Open the latest successful run of the **Сборка** workflow on the Actions page of the repository.
-   You must be signed in to GitHub.
-2. Download the `AntiKiller-….apk` artifact and open it. Android will ask to allow installing from
-   your browser.
+1. Open the [Releases](https://github.com/wolk-tambowskij/antikiller/releases) page on the phone.
+2. Download the `AntiKiller-….apk` file of the latest version and open it. Android will ask to allow installing
+   from your browser.
 
 Every build is signed with the same key, so a new version installs over the old one and the pairing
 is kept. Uninstalling the app deletes the pairing key, and the code will have to be entered again.
@@ -173,6 +172,8 @@ the tab and a notification after a restart tell you.
 **Background process limit.** Some firmware sets a limit the settings do not show: they say “Standard limit”
 for any value above 4. The card shows the real value, and **Reset the limit** returns the factory one. If the limit
 comes back after a restart, a notification with the same button appears. AntiKiller never resets it by itself.
+DuraSpeed sets such a limit too: on a RugOne Xever 7 Pro it is 128 while the DuraSpeed mechanism is on, even with its app
+disabled, and returns to 1024 when the mechanism is turned off.
 
 A firmware update can bring disabled apps back. AntiKiller compares the state on every start and tells you: the
 result is at the top of the tab. If you enabled such an app yourself, press **Keep enabled** and the reminder
@@ -194,8 +195,8 @@ is needed.
 | Autostart (Xiaomi) | Phones with the MIUI or HyperOS Security app | Change |
 | Do not freeze in the background (HyperOS) | If the firmware has this setting | Change. The firmware may make the list anew |
 
-Writing the DuraSpeed, Xiaomi and HyperOS lists follows their code and public descriptions and has not been checked on real
-phones yet. AntiKiller always reads the list back, so it will not call a refused change saved.
+Writing the Xiaomi and HyperOS lists follows public descriptions and has not been checked on real phones yet. The other lists
+have been changed on a RugOne Xever 7 Pro. AntiKiller always reads the list back, so it will not call a refused change saved.
 
 All of them open the same screen: search, **User apps** and **System** tabs, apps already in the list first. Tap an app to
 select it. Nothing changes until you press **Save** and confirm: the window names what is added and what is

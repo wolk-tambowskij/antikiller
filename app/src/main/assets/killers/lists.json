@@ -22,8 +22,8 @@
       "package": "com.pri.screenoff.killer",
       "title": { "ru": "Исключения Screen Off Killer", "en": "Screen Off Killer exceptions" },
       "text": {
-        "ru": "Отмеченные приложения Screen Off Killer не останавливает ни после гашения экрана, ни ночью, в 03:01. Список перечитывается перед каждой очисткой, перезагрузка не нужна. Запись этого списка на живом телефоне ещё не проверялась.",
-        "en": "Screen Off Killer does not stop the selected apps, neither after the screen turns off nor at 03:01 at night. It rereads the list before every cleanup, so no restart is needed. Writing this list has not been checked on a real phone yet."
+        "ru": "Отмеченные приложения Screen Off Killer не останавливает ни после гашения экрана, ни ночью, в 03:01. Список перечитывается перед каждой очисткой, перезагрузка не нужна.",
+        "en": "Screen Off Killer does not stop the selected apps, neither after the screen turns off nor at 03:01 at night. It rereads the list before every cleanup, so no restart is needed."
       },
       "setting": { "table": "system", "key": "pri_morning_kill_white" },
       "builtIn": [
@@ -51,8 +51,8 @@
       "package": "com.mediatek.duraspeed",
       "title": { "ru": "Исключения DuraSpeed", "en": "DuraSpeed exceptions" },
       "text": {
-        "ru": "Отмеченные приложения DuraSpeed не останавливает. Отметки действуют сразу, но DuraSpeed держит их только в памяти: после перезагрузки или изменений на его собственном экране они пропадают. AntiKiller их помнит и предложит вернуть. На экране DuraSpeed отметок отсюда не видно. Запись этого списка на живом телефоне ещё не проверялась.",
-        "en": "DuraSpeed does not stop the selected apps. The selection takes effect at once, but DuraSpeed keeps it only in memory: it disappears after a reboot or after changes on the DuraSpeed screen. AntiKiller remembers it and offers to bring it back. The DuraSpeed screen does not show the selection made here. Writing this list has not been checked on a real phone yet."
+        "ru": "Отмеченные приложения DuraSpeed не останавливает. Отметки действуют сразу, но DuraSpeed держит их только в памяти: после перезагрузки или изменений на его собственном экране они пропадают. AntiKiller их помнит и предложит вернуть. На экране DuraSpeed отметок отсюда не видно.",
+        "en": "DuraSpeed does not stop the selected apps. The selection takes effect at once, but DuraSpeed keeps it only in memory: it disappears after a reboot or after changes on the DuraSpeed screen. AntiKiller remembers it and offers to bring it back. The DuraSpeed screen does not show the selection made here."
       },
       "read": "dumpsys duraspeed config",
       "key": "AppWhitelist",

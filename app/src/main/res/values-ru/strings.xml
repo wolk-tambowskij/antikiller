@@ -357,7 +357,7 @@
     <string name="limit_hidden_text">Android закрывает приложения, когда фоновых процессов становится больше. В настройках этого не видно: там написано «Стандартное ограничение».</string>
     <string name="limit_visible_title">Лимит фоновых процессов: %1$d</string>
     <string name="limit_visible_text">Он задан в меню «Для разработчиков». Android закрывает приложения, когда фоновых процессов становится больше.</string>
-    <string name="limit_back">Лимит уже сбрасывали, но он появился снова. Кто его ставит, пока неизвестно.</string>
+    <string name="limit_back">Лимит уже сбрасывали, но он появился снова. Его может ставить DuraSpeed, пока его механизм включён.</string>
     <string name="limit_gone_title">Лимит сброшен</string>
     <string name="limit_gone">Теперь действует заводское значение: %1$d.</string>
     <string name="limit_stays_title">Лимит не сбросился</string>

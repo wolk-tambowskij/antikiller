@@ -8,6 +8,10 @@ on:
         description: Проверить на эмуляторах Android 8, 10, 11, 13 и 16
         type: boolean
         default: true
+      release:
+        description: Подготовить выпуск (черновик, виден только владельцу)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -56,20 +60,21 @@ jobs:
         env:
           ANTIKILLER_KEYSTORE_FILE: ${{ runner.temp }}/antikiller.p12
           ANTIKILLER_KEYSTORE_PASSWORD: ${{ secrets.ANTIKILLER_KEYSTORE_PASSWORD }}
-        run: ./gradlew --no-daemon --console=plain testDebugUnitTest :analyzer:test lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon --console=plain testDebugUnitTest :analyzer:test lintDebug :app:assembleRelease :app:assembleReleaseAndroidTest -PtestBuildType=release
 
       - name: Удалить ключ
         if: always()
         run: rm -f "$RUNNER_TEMP/antikiller.p12"
 
       - name: Проверить APK
-        run: ci/check-apk.sh app/build/outputs/apk/debug/app-debug.apk
+        run: ci/check-apk.sh app/build/outputs/apk/release/app-release.apk
 
       - name: Подготовить файлы
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/debug/app-debug.apk "out/AntiKiller-0.1.$ANTIKILLER_VERSION_CODE.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk out/
+          cp app/build/outputs/apk/release/app-release.apk "out/AntiKiller-0.1.$ANTIKILLER_VERSION_CODE.apk"
+          cp app/build/outputs/apk/release/app-release.apk out/app.apk
+          cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk out/app-tests.apk
 
       # Без zip, чтобы APK можно было скачать и открыть прямо на телефоне.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -82,8 +87,8 @@ jobs:
         with:
           name: emulator-apks
           path: |
-            out/app-debug.apk
-            out/app-debug-androidTest.apk
+            out/app.apk
+            out/app-tests.apk
           retention-days: 3
           if-no-files-found: error
 
@@ -143,3 +148,32 @@ jobs:
           name: emulator-report-api${{ matrix.api }}
           path: reports
           retention-days: 7
+
+  # Выпуск остаётся черновиком: опубликовать его может только владелец.
+  release:
+    name: Черновик выпуска
+    needs: [apk, emulator]
+    if: inputs.release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Тот самый файл, который прошёл проверку на эмуляторах.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: emulator-apks
+          path: apks
+
+      - name: Создать черновик
+        run: |
+          version="0.1.$((100 + GITHUB_RUN_NUMBER))"
+          mv apks/app.apk "AntiKiller-$version.apk"
+          { cat .github/release-notes.md; echo; echo "SHA-256: \`$(sha256sum "AntiKiller-$version.apk" | cut -d' ' -f1)\`"; } > notes.md
+          gh release create "v$version" "AntiKiller-$version.apk" --draft --target "$GITHUB_SHA" --title "AntiKiller $version" --notes-file notes.md

@@ -3,7 +3,6 @@ package ru.antikiller.app
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Until
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.antikiller.analyzer.Risk
@@ -40,11 +39,11 @@ class CodeScreensTest {
         val handover = CodeHandover(AndroidHandover(app, app.graph.codeRunner))
         ActivityScenario.launch(MainActivity::class.java).use {
             assertEquals(HandoverResult.CONSENT_NEEDED, handover.send(entry, HandoverWay.RUN))
-            assertFalse(device.wait(Until.hasObject(By.pkg(testApp)), 3_000), "экран открылся без согласия")
+            assertFalse(appears(By.pkg(testApp), 3_000), "экран открылся без согласия")
 
             val consent = RiskConsent.givenByOwner(entry, HandoverWay.RUN)
             assertEquals(HandoverResult.DONE, handover.send(entry, HandoverWay.RUN, consent))
-            assertTrue(device.wait(Until.hasObject(By.pkg(testApp)), 30_000), "экран не открылся")
+            assertTrue(appears(By.pkg(testApp), 60_000), "экран не открылся")
             assertEquals(CodeRun(entry.id, RunOutcome.OpenedDirectly(testApp, open)), app.graph.codeRunner.last.value)
             device.pressBack()
         }

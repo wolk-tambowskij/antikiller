@@ -2,9 +2,12 @@ package ru.antikiller.app
 
 import android.app.Application
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
 import kotlin.concurrent.thread
@@ -39,4 +42,29 @@ internal fun <T> allowingDebugging(block: () -> T): T {
         stop.set(true)
         clicker.join()
     }
+}
+
+/**
+ * Закрывает окно «… не отвечает» от перегруженной системы эмулятора. Если не отвечает сам
+ * AntiKiller, окно остаётся, и тест падает.
+ */
+internal fun closeForeignError(): Boolean {
+    val title = device.findObject(By.res("android:id/alertTitle"))?.text ?: return false
+    if (app.getString(R.string.app_name) in title) return false
+    val wait = device.findObject(By.res("android:id/aerr_wait")) ?: return false
+    wait.click()
+    // Пока окно закрывается, нажатия достаются ему.
+    device.wait(Until.gone(By.res("android:id/aerr_wait")), 30_000)
+    device.waitForIdle()
+    return true
+}
+
+/** Появилось ли [target] на экране. Чужие окна об ошибке ожиданию не мешают. */
+internal fun appears(target: BySelector, timeoutMs: Long): Boolean {
+    val deadline = SystemClock.uptimeMillis() + timeoutMs
+    while (!device.wait(Until.hasObject(target), 1_000)) {
+        if (SystemClock.uptimeMillis() > deadline) return false
+        closeForeignError()
+    }
+    return true
 }

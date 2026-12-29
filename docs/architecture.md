@@ -179,7 +179,8 @@ package as stopped, and `enable` removes the mark with `cmd package unstop` wher
 **Process limit.** `am` has no command for it. `ProcessLimitReset` is a small program inside the APK that the shell
 starts with `app_process`. It calls `setProcessLimit(-1)`, the same as “Standard limit” in the settings. The method is
 found by name through reflection: numbers of binder calls differ between firmware versions. Success is judged
-by `dumpsys activity settings`.
+by `dumpsys activity settings`. The DuraSpeed service calls the same method when its mechanism is switched; its app is not
+involved.
 
 ## Exception lists
 

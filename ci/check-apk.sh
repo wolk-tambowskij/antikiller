@@ -7,6 +7,11 @@ tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort 
 "$tools/apksigner" verify --print-certs "$apk"
 "$tools/zipalign" -c -P 16 4 "$apk"
 
+if "$tools/aapt2" dump badging "$apk" | grep -q application-debuggable; then
+    echo "::error::APK отладочный, выпускать его нельзя"
+    exit 1
+fi
+
 files=$(unzip -Z1 "$apk")
 
 # Чужие APK с телефона владельца и ключи не должны попасть внутрь ни при каких условиях.

@@ -8,14 +8,15 @@ AntiKiller is an Android app for phones whose firmware kills background apps. It
 itself, without a computer and without root: the app connects to the phone's own wireless debugging
 and runs commands as the `shell` user.
 
-The app is being built in stages. Only what is marked as ready exists in the code.
+The APK is on the [Releases](https://github.com/wolk-tambowskij/antikiller/releases) page. The real phone in the table is a
+RugOne Xever 7 Pro with Android 16.
 
 | Part | What it does | Status |
 |---|---|---|
 | Connection | Wireless debugging with a one-time code, ADB over TCP, Shizuku, root; command journal | Ready, checked on a real phone |
 | Secret codes | Finds dialer codes such as `*#*#1234#*#*` in system apps, explains them, opens their screens or runs them through the Phone app | Ready, checked on a real phone |
-| Killers | Finds and reversibly disables firmware components that kill background apps, resets the hidden process limit | Works on emulators, awaits a check on a real phone |
-| Exception lists | Edits battery and vendor exception lists, saves them to a file and restores them, produces a firmware report | Works on emulators, awaits a check on a real phone |
+| Killers | Finds and reversibly disables firmware components that kill background apps, resets the hidden process limit | Ready, checked on a real phone |
+| Exception lists | Edits battery and vendor exception lists, saves them to a file and restores them, produces a firmware report | Ready, checked on a real phone, except for the Xiaomi lists |
 
 - Android 8.0 and newer, any manufacturer. Interface in English and Russian.
 - No analytics, no ads, no servers. The app talks only to `127.0.0.1`.

@@ -361,7 +361,7 @@ internal class Library(private val machine: Machine) {
                 otherText == null -> if (other != null && isNull(other)) ZERO else null
                 self.origin !is Origin.Fact -> {
                     val outcome = text.equals(otherText, ignoreCase = true)
-                    machine.dependsOn((other as Text).origin, outcome, "$name:$text", if (outcome) Machine.OTHER else text)
+                    machine.dependsOn(other.origin, outcome, "$name:$text", if (outcome) Machine.OTHER else text)
                     bool(outcome)
                 }
                 else -> check(text.equals(otherText, ignoreCase = true), otherText)

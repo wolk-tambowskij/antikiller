@@ -11,7 +11,8 @@ mkdir -p "$reports"
 collect() {
     adb logcat -d > "$reports/logcat.txt" 2>/dev/null || true
     adb exec-out screencap -p > "$reports/last-screen.png" 2>/dev/null || true
-    adb exec-out run-as "$package" cat files/journal.jsonl > "$reports/journal.jsonl" 2>/dev/null || true
+    # Выпускной APK отладку не разрешает, поэтому run-as не подходит, а su есть в образах эмулятора.
+    adb exec-out su 0 cat "/data/data/$package/files/journal.jsonl" > "$reports/journal.jsonl" 2>/dev/null || true
 }
 trap collect EXIT
 
@@ -41,8 +42,8 @@ fi
 # настройка не помогает, там окно закрывает сам тест.
 adb shell settings put global hide_error_dialogs 1
 
-adb install -r -t "$apks/app-debug.apk"
-adb install -r -t "$apks/app-debug-androidTest.apk"
+adb install -r -t "$apks/app.apk"
+adb install -r -t "$apks/app-tests.apk"
 if [ "$api" -ge 33 ]; then
     adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
 fi

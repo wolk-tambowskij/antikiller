@@ -35,7 +35,8 @@
 
 ## Emulators
 
-`ci/emulator-tests.sh <directory with APKs> <directory for reports>` works with a running emulator.
+`ci/emulator-tests.sh <directory with APKs> <directory for reports>` works with a running emulator. The directory holds
+`app.apk` and `app-tests.apk`. On GitHub they are the release build, the same file that is published.
 
 - `LaunchTest`: the app starts, tabs switch, the state survives recreation.
 - `CodeScreensTest`: a code opens a screen of another app directly, with all its extras, and only with consent.
@@ -75,10 +76,13 @@ Android 16, can check:
 - real killers: whether DuraSpeed obeys the commands, whether the process of a disabled Screen Off Killer ends, and
   whether disabled apps stay off after a restart;
 - whether Screen Off Killer obeys its exception list written by AntiKiller;
-- whether DuraSpeed accepts its list from the shell, whether apps can be removed from it, and when it is reset;
+- whether DuraSpeed stops the apps added to its list;
 - whether the process limit is reset on its firmware and whether it comes back;
 - whether the phone's own Phone app runs a code. The AOSP one in the Android 8 emulator does not: it runs a
   code only when it is typed or pasted.
+
+Confirmed there: connecting, codes, disabling killers, editing the lists of Screen Off Killer and DuraSpeed, saving the lists
+to a file and restoring them.
 
 ## Test APKs
 

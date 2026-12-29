@@ -35,10 +35,17 @@ android {
         }
     }
     buildTypes {
+        val signing = signingConfigs.getByName(if (keystoreFile != null) "permanent" else "debug")
         debug {
-            if (keystoreFile != null) signingConfig = signingConfigs.getByName("permanent")
+            signingConfig = signing
+        }
+        // Код не сжимается: часть его вызывается по имени, а разбирать падение по сжатому неудобно.
+        release {
+            signingConfig = signing
         }
     }
+    // Сборка на GitHub проверяет на эмуляторах тот самый APK, который потом выпускается.
+    testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -359,7 +359,7 @@
     <string name="limit_hidden_text">Android closes apps when there are more background processes than that. The settings do not show it: they say “Standard limit”.</string>
     <string name="limit_visible_title">Background process limit: %1$d</string>
     <string name="limit_visible_text">It is set in “Developer options”. Android closes apps when there are more background processes than that.</string>
-    <string name="limit_back">The limit was reset before but has appeared again. What sets it is not known yet.</string>
+    <string name="limit_back">The limit was reset before, but it came back. DuraSpeed may set it while its mechanism is on.</string>
     <string name="limit_gone_title">The limit is reset</string>
     <string name="limit_gone">The factory value is in effect now: %1$d.</string>
     <string name="limit_stays_title">The limit was not reset</string>

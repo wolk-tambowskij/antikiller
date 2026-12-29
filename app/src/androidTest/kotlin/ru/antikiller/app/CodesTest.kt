@@ -129,21 +129,6 @@ class CodesTest {
         device.pressHome()
     }
 
-    /**
-     * Закрывает окно «… не отвечает» от перегруженной системы эмулятора. Если не отвечает сам
-     * AntiKiller, окно остаётся, и тест падает.
-     */
-    private fun closeForeignError(): Boolean {
-        val title = device.findObject(By.res("android:id/alertTitle"))?.text ?: return false
-        if (text(R.string.app_name) in title) return false
-        val wait = device.findObject(By.res("android:id/aerr_wait")) ?: return false
-        wait.click()
-        // Пока окно закрывается, нажатия достаются ему.
-        device.wait(Until.gone(By.res("android:id/aerr_wait")), WAIT_MS)
-        device.waitForIdle()
-        return true
-    }
-
     private fun inDialog(id: Int) = screen.onNode(hasText(text(id)) and hasAnyAncestor(isDialog()))
 
     private fun isShown(id: Int) = screen.onAllNodes(hasText(text(id))).fetchSemanticsNodes().isNotEmpty()
