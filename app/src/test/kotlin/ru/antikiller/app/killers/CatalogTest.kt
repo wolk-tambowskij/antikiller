@@ -111,6 +111,20 @@ class CatalogTest {
     }
 
     @Test
+    fun `switched off mechanism is remembered until it is switched on or its app changes`() {
+        val original = Original(PackageState.ENABLED, SwitchBackup(emptyMap(), emptyMap()), 5)
+        val off = KillerMemory().remember(killer, original).switched(killer, isOn = false)
+        assertEquals(setOf(killer), off.switchedOff)
+        assertEquals(KillerMemory(), off.switched(killer, isOn = true))
+        assertEquals(emptySet(), off.enabled(killer, 1).switchedOff)
+        assertEquals(KillerMemory(), off.forgotten(killer))
+        // Отключённому приложению прежнее состояние ещё понадобится.
+        val disabled = off.disabled(killer, 1).switched(killer, isOn = true)
+        assertEquals(original, disabled.originals[killer])
+        assertEquals(emptySet(), disabled.switchedOff)
+    }
+
+    @Test
     fun `memory survives a restart and a damaged file`() {
         val file = File(folder.root, "killers/state.json")
         fun open() = SavedValue(file, KillerMemory.serializer(), KillerMemory())

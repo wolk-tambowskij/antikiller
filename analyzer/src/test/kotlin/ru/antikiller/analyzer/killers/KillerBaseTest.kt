@@ -63,6 +63,7 @@ class KillerBaseTest {
     fun `duraspeed is switched off before its package`() {
         val switch = assertNotNull(base.find("com.mediatek.duraspeed")?.switchOff)
         assertEquals(listOf(SettingsTable.GLOBAL to "0", SettingsTable.SYSTEM to "0"), switch.settings.map { it.table to it.off })
+        assertEquals(listOf("1", "1"), switch.settings.map { it.on })
         assertEquals("dumpsys duraspeed screenoffclean false", switch.commands.single().off)
     }
 }

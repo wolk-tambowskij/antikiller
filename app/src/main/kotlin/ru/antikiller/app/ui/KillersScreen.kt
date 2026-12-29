@@ -97,6 +97,8 @@ fun KillersScreen(model: KillersViewModel = viewModel(), listsModel: ListsViewMo
             onEnable = { model.enable(row.packageName) },
             onKeep = { model.keepEnabled(row.packageName) },
             onProperty = model::setProperty,
+            onSwitch = { model.setSwitch(row.packageName, it) },
+            onStop = { model.stopProcess(row.packageName) },
             onList = lists.cards.find { it.packageName == row.packageName }?.let { { listsModel.open(it.id) } },
         )
         HorizontalDivider()
@@ -217,6 +219,8 @@ private fun KillerItem(
     onEnable: () -> Unit,
     onKeep: () -> Unit,
     onProperty: (String, Boolean) -> Unit,
+    onSwitch: (Boolean) -> Unit,
+    onStop: () -> Unit,
     /** Открыть список исключений этого механизма, если он есть. */
     onList: (() -> Unit)?,
 ) {
@@ -273,12 +277,19 @@ private fun KillerItem(
             else Small(stringResource(if (property.isOn) R.string.property_on else R.string.property_off, property.title, property.name))
         }
         if (row.properties.isNotEmpty() && !isRoot) Small(stringResource(R.string.property_needs_root))
-        if (row.canRemove && row.isRunning == true) Small(stringResource(R.string.remove_hint))
+        row.isSwitchOn?.let { isOn ->
+            SwitchRow(stringResource(R.string.killer_switch, row.name), stringResource(R.string.killer_switch_text), isOn, enabled = canChange && !row.entry.isProtected, onSwitch)
+        }
+        if (row.isSwitchedBack) Text(stringResource(R.string.killer_switched_back), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        if (row.canStop && row.isRunning == true) Small(stringResource(if (row.canRemove) R.string.stop_hint else R.string.stop_hint_removed))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (row.canDisable) {
                 FilledTonalButton(onClick = { onDisable(DisableWay.DISABLE) }, enabled = canChange) {
                     Text(stringResource(if (row.entry.state == PackageState.ENABLED) R.string.killer_disable else R.string.killer_stop_switch))
                 }
+            }
+            if (row.canStop) {
+                FilledTonalButton(onClick = onStop, enabled = canChange && row.isRunning == true) { Text(stringResource(R.string.killer_stop_process)) }
             }
             if (row.canRemove) {
                 FilledTonalButton(onClick = { onDisable(DisableWay.REMOVE) }, enabled = canChange) { Text(stringResource(R.string.killer_remove)) }
@@ -286,12 +297,14 @@ private fun KillerItem(
             if (row.canEnable) {
                 OutlinedButton(onClick = onEnable, enabled = canChange) { Text(stringResource(R.string.killer_enable)) }
             }
-            if (row.verdict == CheckVerdict.CAME_BACK) OutlinedButton(onClick = onKeep) { Text(stringResource(R.string.killer_keep)) }
+            if (row.verdict == CheckVerdict.CAME_BACK || row.isSwitchedBack) OutlinedButton(onClick = onKeep) { Text(stringResource(R.string.killer_keep)) }
             if (onList != null) OutlinedButton(onClick = onList) { Text(stringResource(R.string.killer_list)) }
-            if (row.entry.state != PackageState.REMOVED) {
-                OutlinedButton(onClick = { SettingsScreens.app(context, row.packageName) }) { Text(stringResource(R.string.killer_settings)) }
+            OutlinedButton(onClick = { row.settings?.let { SettingsScreens.own(context, it) } }, enabled = row.canOpenSettings) {
+                Text(stringResource(R.string.killer_settings))
             }
         }
+        if (row.settings == null) Small(stringResource(R.string.killer_settings_none))
+        else if (!row.canOpenSettings) Small(stringResource(R.string.killer_settings_off))
         if (!canChange && (row.canDisable || row.canEnable)) Small(stringResource(R.string.killers_connect_to_change))
     }
 }
@@ -330,6 +343,7 @@ private fun DisableDialog(pending: PendingDisable, onConfirm: () -> Unit, onDism
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(row.loss)
                 if (row.entry.signature?.verified != true) Text(stringResource(R.string.killer_not_verified))
+                if (row.entry.signature?.switchOff != null && !isRemoval) Text(stringResource(R.string.disable_switch_first))
                 Text(stringResource(if (isRemoval) R.string.remove_text else R.string.disable_reversible))
                 if (isRemoval && row.isRunning != null) Text(stringResource(if (row.isRunning) R.string.remove_running else R.string.remove_optional))
                 if (row.needsWarning) UnderstoodRow(understood) { understood = it }
@@ -385,6 +399,31 @@ private fun OutcomeDialog(outcome: KillerOutcome, content: KillersContent, model
             stringResource(R.string.not_changed_title), stringResource(R.string.not_changed_text, name(outcome.packageName), outcome.answer.ifEmpty { "–" }),
         )
         is KillerOutcome.SwitchNeeded -> SwitchDialog(outcome, content, model)
+        is KillerOutcome.SwitchNotTurned -> content.find(outcome.packageName).let { row ->
+            val canOpen = row?.canOpenSettings == true
+            dialog(
+                stringResource(R.string.not_changed_title),
+                stringResource(if (canOpen) R.string.switch_not_turned else R.string.switch_not_turned_off, name(outcome.packageName)),
+                stringResource(R.string.switch_open, name(outcome.packageName)).takeIf { canOpen },
+            ) { row?.settings?.let { SettingsScreens.own(context, it) } }
+        }
+        is KillerOutcome.ProcessStopped -> dialog(
+            stringResource(R.string.process_stopped_title, name(outcome.packageName)),
+            stringResource(if (content.find(outcome.packageName)?.canRemove == true) R.string.process_stopped_text else R.string.process_stopped_removed),
+        )
+        is KillerOutcome.ProcessStays -> content.find(outcome.packageName).let { row ->
+            val what = stringResource(if (outcome.isRestarted) R.string.process_restarted else R.string.process_stays)
+            if (row?.canRemove == true) {
+                dialog(stringResource(R.string.not_changed_title), what + "\n\n" + stringResource(R.string.process_stays_remove), stringResource(R.string.killer_remove)) {
+                    model.askToDisable(row, DisableWay.REMOVE)
+                }
+            } else {
+                dialog(
+                    stringResource(R.string.not_changed_title), what + "\n\n" + stringResource(R.string.process_stays_reboot),
+                    stringResource(R.string.reboot_now), stringResource(R.string.reboot_later), model::reboot,
+                )
+            }
+        }
         is KillerOutcome.Forbidden -> dialog(name(outcome.packageName), stringResource(R.string.forbidden_text))
         is KillerOutcome.LimitGone -> dialog(stringResource(R.string.limit_gone_title), stringResource(R.string.limit_gone, outcome.limit.current))
         is KillerOutcome.LimitStays -> dialog(
@@ -406,7 +445,7 @@ private fun SwitchDialog(outcome: KillerOutcome.SwitchNeeded, content: KillersCo
     val name = row?.name ?: outcome.packageName
     val cancel = {
         model.outcomeShown()
-        if (outcome.wasDisabled) model.leaveDisabled(outcome.packageName)
+        if (outcome.wasDisabled) model.leaveDisabled(outcome.packageName, outcome.way)
     }
     AlertDialog(
         onDismissRequest = cancel,
@@ -418,10 +457,7 @@ private fun SwitchDialog(outcome: KillerOutcome.SwitchNeeded, content: KillersCo
                 Text(stringResource(R.string.switch_steps, name))
                 if (outcome.wasDisabled) Text(stringResource(R.string.switch_was_disabled))
                 OutlinedButton(
-                    onClick = {
-                        val opened = row?.entry?.signature?.screens.orEmpty().any { SettingsScreens.own(context, it) }
-                        if (!opened) SettingsScreens.app(context, outcome.packageName)
-                    },
+                    onClick = { row?.settings?.let { SettingsScreens.own(context, it) } ?: SettingsScreens.phone(context) },
                 ) { Text(stringResource(R.string.switch_open, name)) }
             }
         },

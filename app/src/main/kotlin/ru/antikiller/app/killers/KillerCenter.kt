@@ -27,6 +27,7 @@ import ru.antikiller.adb.system.RunningProcess
 import ru.antikiller.adb.system.getProperty
 import ru.antikiller.adb.system.putProperty
 import ru.antikiller.analyzer.killers.KillerBase
+import ru.antikiller.analyzer.killers.KillerSignature
 import ru.antikiller.app.shell.ProcessLimitReset
 import java.io.File
 import java.io.IOException
@@ -42,6 +43,10 @@ data class KillerStatus(
     val checks: Map<String, PackageCheck>,
     /** Приложение → номера его процессов; `null`: ещё не читали. */
     val pids: Map<String, List<Int>>?,
+    /** Механизмы, которые работают отдельно от своих приложений: приложение → что ответила служба. */
+    val mechanisms: Map<String, SwitchState>,
+    /** Из них те, что владелец выключил, а они снова работают. Само приложение включено. */
+    val switchedBack: List<String>,
     /** Отключённые приложения, о которых телефон не ответил. */
     val unread: Set<String>,
     /** Свойства, которыми управляются киллеры: имя → значение. */
@@ -78,6 +83,13 @@ sealed interface KillerOutcome {
     data class Changed(val packageName: String, val state: PackageState, val isSwitchRestored: Boolean = true) : KillerOutcome
     data class NotChanged(val packageName: String, val answer: String) : KillerOutcome
     data class SwitchNeeded(val packageName: String, val way: DisableWay, val state: SwitchState, val wasDisabled: Boolean) : KillerOutcome
+
+    /** Команда не подействовала, а приложение как было, так и осталось. */
+    data class SwitchNotTurned(val packageName: String) : KillerOutcome
+    data class ProcessStopped(val packageName: String) : KillerOutcome
+
+    /** @param isRestarted процесс завершился, но система запустила новый */
+    data class ProcessStays(val packageName: String, val isRestarted: Boolean, val answer: String) : KillerOutcome
     data class Forbidden(val packageName: String) : KillerOutcome
     data class LimitGone(val limit: ProcessLimit) : KillerOutcome
     data class LimitStays(val limit: ProcessLimit?, val answer: String) : KillerOutcome
@@ -189,10 +201,7 @@ class KillerCenter(
         if (protection.isProtected(packageName)) return@change KillerOutcome.Forbidden(packageName)
         val signature = base.find(packageName)
         val steps = steps(shell, user)
-        if (packageName !in memory.value.originals) {
-            val original = steps.original(packageName, signature, System.currentTimeMillis())
-            memory.update { it.remember(packageName, original) }
-        }
+        remember(packageName, signature, steps)
         when (val result = steps.disable(packageName, signature, way, consent, isSwitchedOffByOwner)) {
             is DisableResult.SwitchNeeded -> KillerOutcome.SwitchNeeded(packageName, way, result.state, result.wasDisabled)
             is DisableResult.Changed -> outcomeOf(packageName, result.change).also { outcome ->
@@ -201,11 +210,36 @@ class KillerCenter(
         }
     }
 
-    /** Владелец отказался выключать переключатель сам: приложение возвращается в отключённое состояние, каким и было. */
-    fun leaveDisabled(packageName: String) = change { shell, user ->
-        val control = PackageControl(shell, user, protection)
-        val change = control.disable(packageName, DisableWay.DISABLE, DisableConsent.givenByOwner(packageName, DisableWay.DISABLE))
+    private suspend fun remember(packageName: String, signature: KillerSignature?, steps: DisableSteps) {
+        if (packageName in memory.value.originals) return
+        val original = steps.original(packageName, signature, System.currentTimeMillis())
+        memory.update { it.remember(packageName, original) }
+    }
+
+    /** Владелец отказался выключать переключатель сам: приложение возвращается в то состояние, в каком было. */
+    fun leaveDisabled(packageName: String, way: DisableWay) = change { shell, user ->
+        val change = PackageControl(shell, user, protection).disable(packageName, way, DisableConsent.givenByOwner(packageName, way))
         outcomeOf(packageName, change).takeIf { it !is KillerOutcome.Changed }
+    }
+
+    /** Включает или выключает механизм, который работает отдельно от приложения. Само приложение не меняется. */
+    fun setSwitch(packageName: String, isOn: Boolean) = change { shell, user ->
+        val signature = base.find(packageName)
+        val switch = requireNotNull(signature?.switchOff) { "no mechanism" }
+        val steps = steps(shell, user)
+        if (!isOn) remember(packageName, signature, steps)
+        val outcome = steps.setSwitch(packageName, switch, isOn, memory.value.originals[packageName]?.switch)
+        if (outcome == null) {
+            memory.update { it.switched(packageName, isOn) }
+            mutableStatus.value?.let { publish(it.copy(mechanisms = it.mechanisms + (packageName to if (isOn) SwitchState.ON else SwitchState.OFF))) }
+        }
+        outcome
+    }
+
+    /** Завершает процесс, который Android держит запущенным и после отключения приложения. */
+    fun stopProcess(packageName: String) = change { shell, user ->
+        val apps = PhoneApps(context)
+        ProcessStop(shell, user, protection) { name -> apps.pidsOf(name, RunningProcess.read(shell, System.currentTimeMillis())) }.stop(packageName)
     }
 
     fun enable(packageName: String) = change { shell, user ->
@@ -228,7 +262,7 @@ class KillerCenter(
                 } catch (_: IOException) {
                     return@withLock mutableOutcome.emit(KillerOutcome.NoSpace)
                 }
-                publish(describe().let { it.copy(checks = it.checks - packageName) })
+                publish(describe().let { it.copy(checks = it.checks - packageName, switchedBack = it.switchedBack - packageName) })
             }
         }
     }
@@ -257,7 +291,7 @@ class KillerCenter(
     fun initiators(): List<Pair<String, Int>> = history.value.kills.groupingBy { "${it.kind}  ${it.by ?: "?"}" }.eachCount().toList().sortedByDescending { it.second }
 
     /** Есть ли что проверять после загрузки телефона. */
-    fun hasSomethingToCheck(): Boolean = memory.value.let { it.disabled.isNotEmpty() || it.wasLimitReset }
+    fun hasSomethingToCheck(): Boolean = memory.value.let { it.disabled.isNotEmpty() || it.switchedOff.isNotEmpty() || it.wasLimitReset }
 
     /** Сделанное до перезагрузки ждёт проверки. */
     fun isCheckAwaited(): Boolean = memory.value.awaitingReboot.values.any { it != bootCount() }
@@ -300,6 +334,10 @@ class KillerCenter(
     private fun KillerStatus.after(outcome: KillerOutcome?) = when (outcome) {
         is KillerOutcome.Changed -> copy(checks = checks - outcome.packageName, unread = unread - outcome.packageName)
         is KillerOutcome.LimitGone -> copy(limit = outcome.limit)
+        is KillerOutcome.ProcessStopped -> copy(
+            pids = pids?.plus(outcome.packageName to emptyList()),
+            checks = checks.mapValues { (name, check) -> if (name == outcome.packageName) check.copy(pids = emptyList(), services = emptyList()) else check },
+        )
         else -> this
     }
 
@@ -339,20 +377,25 @@ class KillerCenter(
         val pids = seen.report.entries.associate { it.packageName to apps.pidsOf(it.packageName, running) }
         val checks = LinkedHashMap<String, PackageCheck>()
         val unread = LinkedHashSet<String>()
+        val mechanisms = LinkedHashMap<String, SwitchState>()
         for (entry in seen.report.entries) {
-            if (entry.state == PackageState.ENABLED && entry.packageName !in saved.disabled) continue
+            val name = entry.packageName
+            val isWatched = entry.state != PackageState.ENABLED || name in saved.disabled
             try {
-                checks[entry.packageName] = checker.check(entry, pids[entry.packageName].orEmpty(), saved.awaitingReboot[entry.packageName] == bootCount())
+                val mechanism = entry.signature?.switchOff?.let { switches.state(it) }?.also { mechanisms[name] = it }
+                if (isWatched) checks[name] = checker.check(entry, pids[name].orEmpty(), mechanism, saved.awaitingReboot[name] == bootCount())
             } catch (e: ShellException) {
                 // Одно приложение не ответило: это не повод молчать об остальных. Без связи продолжать нечем.
                 if (e is ShellException.ConnectFailed) throw e
-                unread += entry.packageName
+                if (isWatched) unread += name
             }
         }
+        val switchedBack = saved.switchedOff.filter { mechanisms[it] == SwitchState.ON && it !in checks }
         if (saved.fingerprint != null && saved.fingerprint != Build.FINGERPRINT) isFirmwareNew = true
         publish(
             seen.copy(
-                readMillis = now, limit = limit, checks = checks, pids = pids, unread = unread, properties = properties,
+                readMillis = now, limit = limit, checks = checks, pids = pids, mechanisms = mechanisms, switchedBack = switchedBack,
+                unread = unread, properties = properties,
                 isCheckAwaited = false, isFirmwareNew = isFirmwareNew,
             ),
         )
@@ -379,6 +422,8 @@ class KillerCenter(
             limit = before?.limit,
             checks = before?.checks.orEmpty(),
             pids = before?.pids,
+            mechanisms = before?.mechanisms.orEmpty(),
+            switchedBack = before?.switchedBack.orEmpty(),
             unread = before?.unread.orEmpty(),
             properties = before?.properties.orEmpty(),
             code = code,

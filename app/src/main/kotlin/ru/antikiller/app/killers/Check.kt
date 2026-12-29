@@ -56,13 +56,14 @@ enum class CheckVerdict {
 
 class Checker(private val shell: ShellExecutor, private val packages: PackageControl, private val switches: SwitchControl) {
 
-    suspend fun check(entry: KillerEntry, pids: List<Int>, isBeforeReboot: Boolean) = PackageCheck(
+    /** @param mechanism что ответила служба механизма, который живёт отдельно от приложения */
+    suspend fun check(entry: KillerEntry, pids: List<Int>, mechanism: SwitchState?, isBeforeReboot: Boolean) = PackageCheck(
         packageName = entry.packageName,
         state = packages.state(entry.packageName),
         pids = pids,
         services = RunningServices.read(shell, PackageName.of(entry.packageName)),
         killsSinceBoot = entry.killsSinceBoot,
-        switch = entry.signature?.switchOff?.let { switches.stateOrSettings(it) },
+        switch = mechanism?.let { switches.orSettings(it, entry.signature!!.switchOff!!) },
         isBeforeReboot = isBeforeReboot,
     )
 }

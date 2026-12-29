@@ -19,6 +19,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -28,6 +29,7 @@ import ru.antikiller.app.killers.PackageState
 import ru.antikiller.app.killers.PhoneApps
 import ru.antikiller.app.lists.BackgroundWork
 import ru.antikiller.app.lists.PhoneList
+import ru.antikiller.app.report.ServiceCode
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -95,6 +97,16 @@ class ListsTest {
             confirm(R.string.list_reset)
             assertEquals("null", vendorList())
         }
+    }
+
+    /** Код системных служб на настоящем телефоне читается без подключения. */
+    @Test
+    fun systemServiceIsDescribedByItsCode() {
+        val lines = runBlocking { ServiceCode(app).outline("deviceidlecontroller", "com.android.settings") }
+        assumeTrue("в этом образе Android код служб хранится отдельно", lines.none { "services.jar" in it && it.endsWith("no code") })
+        assertTrue(lines.any { it.startsWith("/system/framework/services.jar  ") }, lines.take(3).toString())
+        assertTrue(lines.any { it.startsWith("  addPowerSaveWhitelistApp(String): ") }, "${lines.size}")
+        assertTrue(lines.any { "enforceCallingOrSelfPermission" in it })
     }
 
     @Test

@@ -49,6 +49,8 @@ data class DumpSpec(
     override val text: Localized,
     val read: String,
     val key: String,
+    /** Список меняется на экране самого приложения. */
+    @SerialName("editedInApp") val isEditedInApp: Boolean = false,
 ) : VendorList
 
 /** Файл прошивки. */

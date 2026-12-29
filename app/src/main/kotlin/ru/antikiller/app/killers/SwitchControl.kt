@@ -83,9 +83,8 @@ class SwitchControl(private val shell: ShellExecutor, private val user: Int) {
     }
 
     /** Служба, а если она молчит, то настройки: они могут только подтвердить, что механизм выключен. */
-    suspend fun stateOrSettings(switch: KillerSwitch): SwitchState = state(switch).let {
-        if (it == SwitchState.UNKNOWN && isOffInSettings(switch)) SwitchState.OFF else it
-    }
+    suspend fun orSettings(state: SwitchState, switch: KillerSwitch): SwitchState =
+        if (state == SwitchState.UNKNOWN && isOffInSettings(switch)) SwitchState.OFF else state
 
     /** Запасная проверка, когда служба не отвечает: значения настроек, которые меняет её переключатель. */
     suspend fun isOffInSettings(switch: KillerSwitch): Boolean {
@@ -102,6 +101,16 @@ class SwitchControl(private val shell: ShellExecutor, private val user: Int) {
     suspend fun turnOff(switch: KillerSwitch): SwitchState {
         switch.settings.forEach { shell.putSetting(user, it.toKey(), it.off) }
         switch.commands.forEach { shell.changeState(it.off) }
+        return state(switch)
+    }
+
+    /**
+     * Включает и возвращает то, что после этого прочитано. Сначала возвращаются прежние значения, если
+     * они известны; если с ними механизм не работает, записываются обычные.
+     */
+    suspend fun turnOn(switch: KillerSwitch, backup: SwitchBackup?): SwitchState {
+        if (backup != null) restore(switch, backup)
+        if (state(switch) != SwitchState.ON) switch.settings.forEach { shell.putSetting(user, it.toKey(), it.on) }
         return state(switch)
     }
 

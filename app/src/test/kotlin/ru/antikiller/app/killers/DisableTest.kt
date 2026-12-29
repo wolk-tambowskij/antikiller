@@ -10,6 +10,7 @@ import ru.antikiller.analyzer.killers.DisableLevel
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 
 class DisableTest {
     private val killer = "com.pri.screenoff.killer"
@@ -137,6 +138,88 @@ class DisableTest {
         assertEquals(DisableResult.Changed(PackageChange.Done(PackageState.DISABLED)), steps(phone).disable(dura))
         assertEquals("pm enable --user 0 $dura", phone.changes.first())
         assertEquals("pm disable-user --user 0 $dura", phone.changes.last())
+    }
+
+    @Test
+    fun `the mechanism is switched without touching the app`() = runBlocking {
+        val switch = base.find(dura)!!.switchOff!!
+        val phone = FakePhone(dura to PackageState.DISABLED).apply { duraSpeed = true }
+        phone.settings["global/setting.duraspeed.enabled"] = "1"
+        val before = SwitchControl(phone, 0).backup(switch)
+        assertEquals(null, steps(phone).setSwitch(dura, switch, isOn = false, before = null))
+        assertEquals(false, phone.duraSpeed)
+        assertEquals(false, phone.screenOffClean)
+        assertEquals(mapOf("global/setting.duraspeed.enabled" to "0", "system/setting.duraspeed.enabled" to "0"), phone.settings)
+
+        // Возвращается ровно то, что было.
+        assertEquals(null, steps(phone).setSwitch(dura, switch, isOn = true, before))
+        assertEquals(true, phone.duraSpeed)
+        assertEquals(true, phone.screenOffClean)
+        assertEquals(mapOf("global/setting.duraspeed.enabled" to "1"), phone.settings)
+        assertEquals(PackageState.DISABLED, phone.packages[dura])
+        assertTrue(phone.changes.none { it.startsWith("pm ") })
+    }
+
+    /** Механизм выключили ещё до AntiKiller: прежнее состояние «выключен» его не включит. */
+    @Test
+    fun `mechanism that was off before is switched on`() = runBlocking {
+        val switch = base.find(dura)!!.switchOff!!
+        val phone = FakePhone(dura to PackageState.DISABLED).apply { duraSpeed = false; screenOffClean = false }
+        for (table in listOf("global", "system")) phone.settings["$table/setting.duraspeed.enabled"] = "0"
+        val before = SwitchControl(phone, 0).backup(switch)
+        for (known in listOf(null, before)) {
+            phone.duraSpeed = false
+            assertEquals(null, steps(phone).setSwitch(dura, switch, isOn = true, known))
+            assertEquals(true, phone.duraSpeed)
+            assertEquals(setOf("1"), phone.settings.values.toSet())
+            assertEquals(false, phone.screenOffClean, "включать то, что не работало, никто не просил")
+        }
+    }
+
+    @Test
+    fun `mechanism that ignores the command is never reported as switched`() = runBlocking {
+        val switch = base.find(dura)!!.switchOff!!
+        val phone = FakePhone(dura to PackageState.ENABLED).apply { duraSpeed = true; isDuraSpeedStubborn = true }
+        assertEquals(KillerOutcome.SwitchNotTurned(dura), steps(phone).setSwitch(dura, switch, isOn = false, before = null))
+        assertEquals(PackageState.ENABLED, phone.packages[dura])
+        // Экран отключённого приложения не открыть, поэтому оно временно включается, и окно об этом говорит.
+        for ((state, way) in listOf(PackageState.DISABLED to DisableWay.DISABLE, PackageState.REMOVED to DisableWay.REMOVE)) {
+            phone.packages[dura] = state
+            assertEquals(KillerOutcome.SwitchNeeded(dura, way, SwitchState.ON, wasDisabled = true), steps(phone).setSwitch(dura, switch, isOn = false, before = null))
+            assertEquals(PackageState.ENABLED, phone.packages[dura])
+        }
+        phone.duraSpeed = false
+        phone.packages[dura] = PackageState.DISABLED
+        assertEquals(KillerOutcome.SwitchNotTurned(dura), steps(phone).setSwitch(dura, switch, isOn = true, before = null))
+        assertEquals(PackageState.DISABLED, phone.packages[dura], "ради включения механизма приложение не трогаем")
+    }
+
+    @Test
+    fun `end of a process is read and not guessed`() = runBlocking {
+        /** @param looks процессы при каждом следующем взгляде; последний ответ повторяется */
+        suspend fun stop(phone: FakePhone, name: String, vararg looks: List<Int>): KillerOutcome {
+            var look = 0
+            return ProcessStop(phone, 0, Protection(base) { emptySet() }, pause = Duration.ZERO) { looks[minOf(look++, looks.lastIndex)] }.stop(name)
+        }
+        val phone = FakePhone(killer to PackageState.DISABLED)
+        assertEquals(KillerOutcome.ProcessStopped(killer), stop(phone, killer, listOf(100), emptyList()))
+        assertEquals(KillerOutcome.ProcessStopped(killer), stop(phone, killer, listOf(100), listOf(100), emptyList()), "завершается не сразу")
+        assertEquals(KillerOutcome.ProcessStays(killer, isRestarted = false, "Success"), stop(phone, killer, listOf(100)))
+        assertEquals(KillerOutcome.ProcessStays(killer, isRestarted = true, "Success"), stop(phone, killer, listOf(100), emptyList(), listOf(200)))
+        assertEquals(setOf("am force-stop --user 0 $killer"), phone.changes.toSet())
+
+        val other = FakePhone("com.android.systemui" to PackageState.ENABLED)
+        assertEquals(KillerOutcome.Forbidden("com.android.systemui"), stop(other, "com.android.systemui", listOf(1)))
+        assertEquals(emptyList(), other.changes)
+    }
+
+    /** Остановленное приложение Android не будит, поэтому после возврата отметка снимается. */
+    @Test
+    fun `app that was stopped wakes up when it is enabled again`() = runBlocking {
+        val phone = FakePhone(killer to PackageState.DISABLED).apply { stopped += killer }
+        assertEquals(PackageChange.Done(PackageState.ENABLED), packages(phone).enable(killer))
+        assertEquals(listOf("pm enable --user 0 $killer", "cmd package unstop --user 0 $killer"), phone.changes)
+        assertEquals(emptySet(), phone.stopped)
     }
 
     @Test

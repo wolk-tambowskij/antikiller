@@ -1,14 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Экраны для CodeScreensTest. Своего кода им не нужно, поэтому классы взяты из самого Android. -->
+<!-- Экраны для CodeScreensTest и OwnScreensTest. Своего кода им не нужно, поэтому классы взяты из самого Android. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
         <activity
             android:name="android.app.Activity"
-            android:exported="true" />
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <activity
             android:name="android.app.ListActivity"
-            android:exported="false" />
+            android:exported="false">
+            <intent-filter>
+                <action android:name="ru.antikiller.app.test.CLOSED" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="android.app.TabActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="ru.antikiller.app.test.KNOWN" />
+            </intent-filter>
+        </activity>
         <activity
             android:name="android.app.ExpandableListActivity"
             android:exported="true"

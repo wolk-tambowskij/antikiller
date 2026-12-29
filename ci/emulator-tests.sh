@@ -50,6 +50,7 @@ adb logcat -c || true
 
 run_tests LaunchTest launch
 run_tests CodeScreensTest screens
+run_tests OwnScreensTest settings
 run_tests CodesTest codes
 run_tests TcpConnectionTest tcp
 run_tests KillersTest killers

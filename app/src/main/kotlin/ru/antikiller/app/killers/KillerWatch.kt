@@ -49,12 +49,13 @@ class KillerWatch(private val context: Context, private val killers: KillerCente
         val lines = buildList {
             if (status.isFirmwareNew) add(context.getString(R.string.watch_firmware))
             if (status.cameBack.isNotEmpty()) add(context.getString(R.string.watch_came_back, names(status.cameBack)))
+            if (status.switchedBack.isNotEmpty()) add(context.getString(R.string.watch_switched_back, names(status.switchedBack)))
             if (status.stillWorking.isNotEmpty()) add(context.getString(R.string.watch_still_works, names(status.stillWorking)))
             if (status.idle.isNotEmpty()) add(context.getString(R.string.killers_idle, names(status.idle)))
             if (status.unread.isNotEmpty()) add(context.getString(R.string.killers_unread, names(status.unread)))
             if (status.isAllOff) add(context.getString(R.string.watch_good_text))
         }
-        val hasProblem = status.cameBack.isNotEmpty() || status.stillWorking.isNotEmpty()
+        val hasProblem = status.cameBack.isNotEmpty() || status.stillWorking.isNotEmpty() || status.switchedBack.isNotEmpty()
         when {
             hasProblem -> notify(CHECK_ID, builder(R.string.watch_problem_title, lines.joinToString("\n")))
             isAwaited || status.isFirmwareNew ->

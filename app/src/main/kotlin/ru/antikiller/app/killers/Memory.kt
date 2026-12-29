@@ -20,6 +20,8 @@ data class KillerMemory(
     val disabled: Set<String> = emptySet(),
     /** Что изменилось и ждёт перезагрузки → номер загрузки, во время которой это сделано. */
     val awaitingReboot: Map<String, Int> = emptyMap(),
+    /** Чей механизм владелец выключил, а само приложение оставил включённым. */
+    val switchedOff: Set<String> = emptySet(),
     /** Владелец сбрасывал лимит: если он вернётся, об этом стоит сообщить. */
     val wasLimitReset: Boolean = false,
     /** Прошивка, на которой состояние сверялось в последний раз. */
@@ -32,10 +34,23 @@ data class KillerMemory(
         copy(disabled = disabled + packageName, awaitingReboot = awaitingReboot + (packageName to boot))
 
     fun enabled(packageName: String, boot: Int) =
-        copy(originals = originals - packageName, disabled = disabled - packageName, awaitingReboot = awaitingReboot + (packageName to boot))
+        copy(
+            originals = originals - packageName, disabled = disabled - packageName, switchedOff = switchedOff - packageName,
+            awaitingReboot = awaitingReboot + (packageName to boot),
+        )
 
     fun forgotten(packageName: String) =
-        copy(originals = originals - packageName, disabled = disabled - packageName, awaitingReboot = awaitingReboot - packageName)
+        copy(
+            originals = originals - packageName, disabled = disabled - packageName, switchedOff = switchedOff - packageName,
+            awaitingReboot = awaitingReboot - packageName,
+        )
+
+    fun switched(packageName: String, isOn: Boolean) = when {
+        !isOn -> copy(switchedOff = switchedOff + packageName)
+        // Прежнее состояние отключённого приложения ещё понадобится, когда его будут включать.
+        packageName in disabled -> copy(switchedOff = switchedOff - packageName)
+        else -> copy(switchedOff = switchedOff - packageName, originals = originals - packageName)
+    }
 
     /** Состояние прочитано: сделанное до последней перезагрузки больше ничего не ждёт. */
     fun checked(boot: Int, fingerprint: String) =

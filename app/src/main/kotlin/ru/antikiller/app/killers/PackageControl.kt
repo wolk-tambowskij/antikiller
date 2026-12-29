@@ -67,7 +67,18 @@ class PackageControl(private val shell: ShellExecutor, private val user: Int, pr
             val answer = shell.changeState("cmd package install-existing --user $user $name")
             state(packageName).let { if (it == PackageState.REMOVED) return PackageChange.Failed(it, answer) }
         }
-        return change(name, PackageState.ENABLED, "pm enable --user $user $name")
+        val change = change(name, PackageState.ENABLED, "pm enable --user $user $name")
+        if (change is PackageChange.Done) wake(name)
+        return change
+    }
+
+    /**
+     * После остановки Android считает приложение остановленным и не будит его до первого запуска. Чтобы
+     * оно вернулось таким, каким было, отметка снимается. На Android 14 и старше такой команды может не быть.
+     */
+    private suspend fun wake(name: PackageName) {
+        val state = shell.run(ShellCommand.read("dumpsys package $name")).stdout.lineSequence().firstOrNull { it.trim().startsWith("User $user:") }
+        if (state != null && " stopped=true" in state) shell.changeState("cmd package unstop --user $user $name")
     }
 
     private suspend fun change(name: PackageName, target: PackageState, command: String): PackageChange {

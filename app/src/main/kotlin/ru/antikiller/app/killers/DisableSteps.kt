@@ -1,6 +1,7 @@
 package ru.antikiller.app.killers
 
 import ru.antikiller.analyzer.killers.KillerSignature
+import ru.antikiller.analyzer.killers.KillerSwitch
 
 sealed interface DisableResult {
     data class Changed(val change: PackageChange) : DisableResult
@@ -57,6 +58,22 @@ class DisableSteps(private val packages: PackageControl, private val switches: S
             if (state != SwitchState.OFF) return DisableResult.SwitchNeeded(state, wasDisabled)
         }
         return DisableResult.Changed(packages.disable(packageName, way, consent))
+    }
+
+    /**
+     * Включает или выключает один механизм, приложение остаётся как есть.
+     *
+     * @return null, если телефон подтвердил новое состояние
+     */
+    suspend fun setSwitch(packageName: String, switch: KillerSwitch, isOn: Boolean, before: SwitchBackup?): KillerOutcome? {
+        if (packages.isProtected(packageName)) return KillerOutcome.Forbidden(packageName)
+        val state = if (isOn) switches.turnOn(switch, before) else switches.turnOff(switch)
+        if (state == if (isOn) SwitchState.ON else SwitchState.OFF) return null
+        val app = packages.state(packageName)
+        if (isOn || app == PackageState.ENABLED) return KillerOutcome.SwitchNotTurned(packageName)
+        // Экран переключателя открывается, только пока приложение включено.
+        packages.enable(packageName)
+        return KillerOutcome.SwitchNeeded(packageName, if (app == PackageState.REMOVED) DisableWay.REMOVE else DisableWay.DISABLE, state, wasDisabled = true)
     }
 
     /** Сначала приложение, потом его механизм. */

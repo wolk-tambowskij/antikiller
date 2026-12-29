@@ -29,9 +29,9 @@ enum class SettingsTable {
     val command get() = name.lowercase()
 }
 
-/** Настройка и значение, с которым механизм выключен. */
+/** Настройка и её значения: с одним механизм выключен, с другим включён. */
 @Serializable
-data class SwitchSetting(val table: SettingsTable, val key: String, val off: String)
+data class SwitchSetting(val table: SettingsTable, val key: String, val off: String, val on: String)
 
 /** Где прочитать, работает ли механизм. */
 @Serializable
@@ -58,6 +58,8 @@ data class KillerSwitch(
     val settings: List<SwitchSetting> = emptyList(),
     val commands: List<SwitchCommand> = emptyList(),
     val checks: List<SwitchCheck> = emptyList(),
+    /** Команды только для чтения, по ответам которых видно, что ещё служба умеет. Идут в отчёт о прошивке. */
+    val study: List<String> = emptyList(),
 )
 
 /** Свойство системы, которым управляет сам киллер. Менять его может только root. */

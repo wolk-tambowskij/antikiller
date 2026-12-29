@@ -1,6 +1,7 @@
 package ru.antikiller.app.ui
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.res.Configuration
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,7 +24,9 @@ import ru.antikiller.app.killers.DisableConsent
 import ru.antikiller.app.killers.DisableWay
 import ru.antikiller.app.killers.KillerEntry
 import ru.antikiller.app.killers.KillerStatus
+import ru.antikiller.app.killers.OwnScreens
 import ru.antikiller.app.killers.PackageState
+import ru.antikiller.app.killers.SwitchState
 
 /** Настройка прошивки, которая управляет киллером. */
 data class PropertyRow(val name: String, val title: String, val isOn: Boolean)
@@ -46,11 +49,21 @@ data class KillerRow(
     /** Процесс, служба и остановки: по отдельности, это разные факты. */
     val facts: List<String>,
     val properties: List<PropertyRow>,
+    /** Работает ли механизм, который живёт отдельно от приложения; `null`: такого нет или телефон не ответил. */
+    val isSwitchOn: Boolean?,
+    /** Механизм выключили здесь, а он снова работает. */
+    val isSwitchedBack: Boolean,
+    /** Его собственный экран настроек; `null`: такого нет. */
+    val settings: ComponentName?,
 ) {
     val packageName get() = entry.packageName
-    val canDisable get() = !entry.isProtected &&
-        (entry.state == PackageState.ENABLED || verdict == CheckVerdict.SWITCH_IS_ON || verdict == CheckVerdict.SWITCH_UNKNOWN)
+    /** У отключённого остаётся кнопка для механизма, если переключить его прямо здесь нельзя. */
+    val canDisable get() = !entry.isProtected && (entry.state == PackageState.ENABLED || verdict == CheckVerdict.SWITCH_UNKNOWN)
     val canEnable get() = entry.state == PackageState.DISABLED || entry.state == PackageState.REMOVED
+
+    /** Процесс включённого приложения сразу запустится снова, поэтому кнопка есть только у отключённого. */
+    val canStop get() = !entry.isProtected && canEnable
+    val canOpenSettings get() = settings != null && entry.state == PackageState.ENABLED
 
     /** Следующая ступень после отключения. Решает владелец, а запущен ли процесс, написано рядом. */
     val canRemove get() = !entry.isProtected && entry.state == PackageState.DISABLED
@@ -110,7 +123,9 @@ class KillersViewModel(private val app: Application) : AndroidViewModel(app) {
     fun keepEnabled(packageName: String) = killers.keepEnabled(packageName)
     fun setProperty(name: String, isOn: Boolean) = killers.setProperty(name, if (isOn) "1" else "0")
     fun outcomeShown() = killers.outcomeShown()
-    fun leaveDisabled(packageName: String) = killers.leaveDisabled(packageName)
+    fun leaveDisabled(packageName: String, way: DisableWay) = killers.leaveDisabled(packageName, way)
+    fun setSwitch(packageName: String, isOn: Boolean) = killers.setSwitch(packageName, isOn)
+    fun stopProcess(packageName: String) = killers.stopProcess(packageName)
 
     /** Сначала окно с тем, что пропадёт. */
     fun askToDisable(row: KillerRow, way: DisableWay) {
@@ -135,7 +150,8 @@ class KillersViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun build(status: KillerStatus, texts: KillerTexts, string: (Int, Int) -> String): KillersContent {
-        val rows = status.report.entries.map { row(it, status, texts) }
+        val screens = OwnScreens(app)
+        val rows = status.report.entries.map { row(it, status, texts, screens) }
         val (untouchable, others) = rows.partition { it.entry.isProtected }
         val report = status.report
         val names = rows.associate { it.packageName to it.name }
@@ -155,8 +171,9 @@ class KillersViewModel(private val app: Application) : AndroidViewModel(app) {
         )
     }
 
-    private fun row(entry: KillerEntry, status: KillerStatus, texts: KillerTexts): KillerRow {
+    private fun row(entry: KillerEntry, status: KillerStatus, texts: KillerTexts, screens: OwnScreens): KillerRow {
         val check = status.checks[entry.packageName]
+        val mechanism = status.mechanisms[entry.packageName]?.takeIf { it != SwitchState.UNKNOWN }
         return KillerRow(
             entry = entry,
             name = texts.name(entry),
@@ -169,10 +186,13 @@ class KillersViewModel(private val app: Application) : AndroidViewModel(app) {
             verdict = check?.verdict,
             isRunning = status.pids?.let { !it[entry.packageName].isNullOrEmpty() },
             isUnread = entry.packageName in status.unread,
-            facts = check?.takeIf { it.isOff }?.let(texts::check) ?: listOfNotNull(status.pids?.let { texts.process(it[entry.packageName].orEmpty()) }),
+            facts = check?.takeIf { it.isOff }?.let { texts.check(it, isSwitchShown = mechanism != null) } ?: listOfNotNull(status.pids?.let { texts.process(it[entry.packageName].orEmpty()) }),
             properties = entry.signature?.properties.orEmpty().mapNotNull { property ->
                 status.properties[property.name]?.let { PropertyRow(property.name, texts.local(property.title), isOn = it != "0") }
             },
+            isSwitchOn = mechanism?.let { it == SwitchState.ON },
+            isSwitchedBack = entry.packageName in status.switchedBack,
+            settings = screens.find(entry.packageName, entry.state, entry.signature?.screens.orEmpty()),
         )
     }
 

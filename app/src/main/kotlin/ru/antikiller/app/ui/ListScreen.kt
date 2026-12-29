@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.antikiller.app.R
 import ru.antikiller.app.connection.SettingsScreens
@@ -106,6 +107,12 @@ internal fun ListScreen(list: OpenList, model: ListsViewModel, connected: Boolea
     var asksToLeave by rememberSaveable { mutableStateOf(false) }
     var asksToSave by rememberSaveable { mutableStateOf(false) }
     var asksToReset by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Список могли изменить на экране самого приложения, пока AntiKiller был свёрнут.
+    LifecycleResumeEffect(list.id) {
+        model.refresh()
+        onPauseOrDispose {}
+    }
     val leave = { if (list.isChanged) asksToLeave = true else model.close() }
     BackHandler(onBack = leave)
 
@@ -122,6 +129,9 @@ internal fun ListScreen(list: OpenList, model: ListsViewModel, connected: Boolea
                         Text(list.text, style = MaterialTheme.typography.bodyMedium)
                         if (!connected) Text(stringResource(R.string.killers_connect_to_change), color = MaterialTheme.colorScheme.error)
                         list.notes.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+                        list.editor?.let { editor ->
+                            Button(onClick = { SettingsScreens.own(context, editor.screen) }) { Text(stringResource(R.string.switch_open, editor.app)) }
+                        }
                         if (list.canReset) {
                             OutlinedButton(onClick = { asksToReset = true }, enabled = connected && !isSaving) { Text(stringResource(R.string.list_reset)) }
                         }

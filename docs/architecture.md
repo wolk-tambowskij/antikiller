@@ -141,6 +141,8 @@ they are protected since Android 13.
 | `ProcessLimitControl` | `:adb` | Reads and resets the background process limit |
 | `KillerCatalog` | `:app` | Merges all sources and keeps the basis of every finding |
 | `PackageControl`, `SwitchControl`, `DisableSteps` | `:app` | Disabling and returning, step by step, with a check after each |
+| `ProcessStop` | `:app` | Ends the process of a disabled app and reads whether it is gone |
+| `OwnScreens` | `:app` | Finds the app's own settings screen, if it has one that other apps may open |
 | `KillerCenter` | `:app` | Runs reads and changes one at a time and publishes the state |
 | `KillerWatch` | `:app` | Checks after a restart and shows notifications |
 
@@ -165,7 +167,14 @@ the command is not repeated. The previous state is saved before the first change
 
 **DuraSpeed.** The steps are data in `base.json`: save the output, write settings, send commands, check.
 The package is disabled only if the service reports that it is off, or if the service is absent and the owner confirms
-the switch is off. Returning goes in the opposite order.
+the switch is off. Returning goes in the opposite order. The mechanism can also be switched alone: turning it on first restores
+the saved values, and if the service still reports “off”, writes the `on` values from `base.json`.
+
+**Ending a process.** `am force-stop` skips processes that Android started as persistent, and its exit code is 0 either
+way. So `ProcessStop` compares process IDs before and after and needs two empty readings in a row. `am crash` is not
+used: a persistent process starts again at once. On Android 16 a persistent system app starts on boot even while disabled
+for the user, but not after `pm uninstall --user 0`; this was checked on an emulator. A force stop also marks the
+package as stopped, and `enable` removes the mark with `cmd package unstop` where the command exists.
 
 **Process limit.** `am` has no command for it. `ProcessLimitReset` is a small program inside the APK that the shell
 starts with `app_process`. It calls `setProcessLimit(-1)`, the same as “Standard limit” in the settings. The method is
@@ -176,6 +185,7 @@ by `dumpsys activity settings`.
 
 | Part | What it does |
 |---|---|
+| `ServiceOutline` (`:analyzer`), `ServiceCode` | An outline of a vendor service for the firmware report, made from its APK and system JARs |
 | `ListBase` | Exception lists of vendor mechanisms from `killers/lists.json`: format, address, texts |
 | `BatteryList`, `NameTypeSetting` | Read, change and read again. The only two formats that are written |
 | `DumpList`, `XmlList` | Read a command's output or a file |

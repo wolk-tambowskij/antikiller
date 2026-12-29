@@ -47,12 +47,14 @@
           {
             "table": "global",
             "key": "setting.duraspeed.enabled",
-            "off": "0"
+            "off": "0",
+            "on": "1"
           },
           {
             "table": "system",
             "key": "setting.duraspeed.enabled",
-            "off": "0"
+            "off": "0",
+            "on": "1"
           }
         ],
         "commands": [
@@ -70,6 +72,15 @@
             "read": "dumpsys duraspeed config",
             "key": "ScreenOffClean"
           }
+        ],
+        "study": [
+          "service list | grep -i duraspeed",
+          "dumpsys duraspeed",
+          "dumpsys duraspeed -h",
+          "cmd duraspeed help",
+          "pm path com.mediatek.duraspeed",
+          "find /system /system_ext /product /vendor -iname '*duraspeed*' 2>/dev/null",
+          "head -c 4000 /system/etc/duraspeed/*"
         ]
       },
       "screens": ["com.mediatek.duraspeed.START_DURASPEED_APP"]

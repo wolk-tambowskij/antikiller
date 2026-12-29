@@ -289,7 +289,7 @@ private fun BindingCard(
 ) {
     var confirmForget by rememberSaveable { mutableStateOf(false) }
     Section(stringResource(R.string.binding_title)) {
-        SwitchRow(stringResource(R.string.consent_restore), stringResource(R.string.consent_restore_text), phone.autoRestore, onAutoRestore)
+        SwitchRow(stringResource(R.string.consent_restore), stringResource(R.string.consent_restore_text), phone.autoRestore, onChange = onAutoRestore)
         if (phone.autoRestore) {
             StatusLine(
                 when {
@@ -300,7 +300,7 @@ private fun BindingCard(
             )
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) StatusLine(R.string.binding_restore_old_android)
         }
-        SwitchRow(stringResource(R.string.consent_expiry), stringResource(R.string.consent_expiry_text), phone.keepKeyForever, onKeepKey)
+        SwitchRow(stringResource(R.string.consent_expiry), stringResource(R.string.consent_expiry_text), phone.keepKeyForever, onChange = onKeepKey)
         when {
             phone.keepKeyForever && status.keyKeptForever == true -> StatusLine(R.string.binding_expiry_ok)
             phone.keepKeyForever && status.keyKeptForever == false -> StatusLine(R.string.binding_expiry_failed)

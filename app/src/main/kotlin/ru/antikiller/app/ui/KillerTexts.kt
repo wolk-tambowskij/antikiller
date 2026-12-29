@@ -73,10 +73,11 @@ internal class KillerTexts(private val context: Context) {
         else -> entry.signature.loss?.get(language) ?: context.getString(R.string.killer_loss_nothing)
     }
 
-    fun check(check: PackageCheck): List<String> = listOfNotNull(
+    /** @param isSwitchShown состояние механизма уже видно на переключателе */
+    fun check(check: PackageCheck, isSwitchShown: Boolean): List<String> = listOfNotNull(
         process(check.pids),
         context.getString(if (check.services.isEmpty()) R.string.check_no_service else R.string.check_service),
-        check.switch?.let {
+        check.switch?.takeIf { !isSwitchShown }?.let {
             context.getString(
                 when (it) {
                     SwitchState.ON -> R.string.check_switch_on
@@ -94,6 +95,7 @@ internal class KillerTexts(private val context: Context) {
     /** Что из отключённого вернулось или продолжает работать; `null`: ничего. */
     fun problem(status: KillerStatus, names: Map<String, String>): String? = listOfNotNull(
         list(R.string.watch_came_back, status.cameBack, names),
+        list(R.string.watch_switched_back, status.switchedBack, names),
         list(R.string.watch_still_works, status.stillWorking, names),
     ).joinToString("\n").ifEmpty { null }
 

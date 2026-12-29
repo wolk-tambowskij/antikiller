@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 
@@ -20,11 +19,12 @@ object SettingsScreens {
     /** «Для разработчиков» с подсвеченной строкой «Лимит фоновых процессов». */
     fun processLimit(context: Context) = open(context, developerOptions(highlight = "app_process_limit"))
 
-    fun app(context: Context, packageName: String) =
-        open(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    fun phone(context: Context) = open(context, Intent(Settings.ACTION_SETTINGS))
 
-    /** Собственный экран приложения. @return false, если открыть его нельзя */
-    fun own(context: Context, action: String): Boolean = tryOpen(context, Intent(action))
+    /** Собственный экран приложения, а если он не открылся, настройки телефона. */
+    fun own(context: Context, screen: ComponentName) {
+        if (!tryOpen(context, Intent().setComponent(screen))) phone(context)
+    }
 
     /** Экран прошивки по его адресу. @return false, если открыть его нельзя */
     fun screen(context: Context, packageName: String, activity: String): Boolean =

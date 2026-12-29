@@ -150,6 +150,13 @@ Next to the state, every card shows whether the app has a process now. The detai
 - **Service: working** and stops since the phone started mean the app is still doing its job.
 - **Mechanism in the system** appears for apps such as DuraSpeed, whose work is done elsewhere.
 
+**End process** is active while a disabled app still has a process. It does the same as “Force stop” in Android settings and
+then reads the processes again. Android starts some system apps on every boot even while they are disabled, and does not
+let anyone stop such a process: the dialog then says so and offers to remove the app for the user.
+
+**App settings** opens the app's own settings, for example DuraSpeed in the phone settings. The button is inactive if the
+app has no settings of its own, as with Screen Off Killer, or while the app is disabled or removed. The card says which.
+
 **Remove for the user** is offered for any disabled app. It is worth doing when a disabled app keeps a process or still
 works; otherwise it is optional, and the dialog says which case this is. The file stays in the system partition, and
 **Enable again** returns the app.
@@ -157,6 +164,11 @@ works; otherwise it is optional, and the dialog says which case this is. The fil
 **DuraSpeed** works inside the system, and its app is only a screen with a switch. AntiKiller turns the
 mechanism off first and disables the app only when the phone confirms it. If the commands do not help, it asks you to
 open DuraSpeed, turn the switch off and come back.
+
+The **DuraSpeed mechanism** switch on the same card turns only the mechanism on and off and leaves the app as it is. The
+command is `settings put system setting.duraspeed.enabled 0` or `1`, and the same for the `global` table; then
+AntiKiller asks the service whether it obeyed. If you turned the mechanism off here and it works again later, the top of
+the tab and a notification after a restart tell you.
 
 **Background process limit.** Some firmware sets a limit the settings do not show: they say “Standard limit”
 for any value above 4. The card shows the real value, and **Reset the limit** returns the factory one. If the limit
@@ -176,7 +188,8 @@ is needed.
 | Battery saving exceptions | Every phone | Change. Entries set by the firmware are shown but cannot be cleared |
 | Screen Off Killer exceptions | Phones with Screen Off Killer | Change, or return the built-in list |
 | List from the firmware for Screen Off Killer | If the firmware has the file | View |
-| DuraSpeed exceptions and its system parts | Phones with DuraSpeed, if it shows them | View: how to write them is not known |
+| DuraSpeed exceptions | Phones with DuraSpeed, if it shows them | View, and a button that opens DuraSpeed, where the list is changed. No command that writes it is known. While DuraSpeed is off, the list is empty |
+| DuraSpeed: system parts | The same phones | View: the firmware sets this list |
 
 All of them open the same screen: search, **User apps** and **System** tabs, apps already in the list first. Tap an app to
 select it. Nothing changes until you press **Save** and confirm: the window names what is added and what is
@@ -198,7 +211,8 @@ button for it.
 
 **Journal → Firmware report → Share the report** makes a text file for teaching AntiKiller an unknown phone: the model and
 version, codes and killers found, system apps and screens with similar names, and the phone's answers to reading
-commands. Run both searches and connect first, otherwise those parts are empty.
+commands. Run both searches and connect first, otherwise those parts are empty. If the phone has DuraSpeed, the report also
+lists what its service can do, read from its code: names of classes and methods, texts in them, and what they call.
 
 The apps you installed are replaced with a mark, lists you made are shown only as numbers, and addresses and long numbers are
 hidden. The file goes only where you send it; you can open it in any text viewer first.

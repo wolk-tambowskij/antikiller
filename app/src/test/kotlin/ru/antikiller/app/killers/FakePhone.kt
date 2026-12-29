@@ -22,6 +22,9 @@ class FakePhone(vararg apps: Pair<String, PackageState>) : ShellExecutor {
     /** Служба не слушается настроек, помогает только её экран. */
     var isDuraSpeedStubborn = false
 
+    /** Приложения с отметкой «остановлено». */
+    val stopped = HashSet<String>()
+
     /** Связь рвётся после выполнения меняющей команды. */
     var losesConnection = false
 
@@ -51,6 +54,9 @@ class FakePhone(vararg apps: Pair<String, PackageState>) : ShellExecutor {
         return when {
             text == "service check duraspeed" -> "Service duraspeed: ${if (duraSpeed == null) "not found" else "found"}\n"
             text.startsWith("settings get --user 0 ") -> settings[text.removePrefix("settings get --user 0 ").replace(' ', '/')] ?: "null\n"
+            text.startsWith("dumpsys package ") -> text.removePrefix("dumpsys package ").let { name ->
+                "Packages:\n  Package [$name] (1a2b):\n    User 0: installed=true stopped=${name in stopped} enabled=1\n    User 10: installed=true stopped=true enabled=0\n"
+            }
             text == "dumpsys duraspeed status" -> duraSpeed?.let { "DuraSpeed enabled: $it" }
             text == "dumpsys duraspeed config" ->
                 "PlatformWhitelist: [com.android.phone, com.mediatek.ims]\nAppWhitelist:\n  com.whatsapp\n  ru.oneme.app\nScreenOffClean: $screenOffClean\n"
@@ -73,6 +79,8 @@ class FakePhone(vararg apps: Pair<String, PackageState>) : ShellExecutor {
                 if (key == "setting.duraspeed.enabled" && !isDuraSpeedStubborn && duraSpeed != null) duraSpeed = value.trim('\'') != "0"
             }
             text.startsWith("settings delete --user 0 ") -> settings -= text.removePrefix("settings delete --user 0 ").replace(' ', '/')
+            text.startsWith("am force-stop --user 0 ") -> stopped += name
+            text.startsWith("cmd package unstop --user 0 ") -> stopped -= name
             text.startsWith("dumpsys duraspeed screenoffclean ") -> screenOffClean = name.toBoolean()
             else -> return null
         }

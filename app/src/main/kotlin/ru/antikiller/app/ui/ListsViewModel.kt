@@ -1,6 +1,7 @@
 package ru.antikiller.app.ui
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.res.Configuration
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
@@ -21,9 +22,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.antikiller.app.R
 import ru.antikiller.app.graph
+import ru.antikiller.app.killers.OwnScreens
+import ru.antikiller.app.killers.PackageState
 import ru.antikiller.app.lists.AppDirectory
 import ru.antikiller.app.lists.AppGroup
 import ru.antikiller.app.lists.AppList
+import ru.antikiller.app.lists.DumpSpec
 import ru.antikiller.app.lists.ListContent
 import ru.antikiller.app.lists.ListOutcome
 import ru.antikiller.app.lists.ListPage
@@ -39,6 +43,9 @@ data class ListCard(val id: String, val packageName: String?, val title: String,
 data class ScreenButton(val screen: VendorScreen, val app: String)
 
 data class ListsContent(val cards: List<ListCard>, val screens: List<ScreenButton>)
+
+/** Приложение, на экране которого меняют список. */
+data class ListEditor(val app: String, val screen: ComponentName)
 
 /** Открытый список. */
 data class OpenList(
@@ -60,6 +67,8 @@ data class OpenList(
     val removed: Map<String, String>,
     /** Что сказать перед записью. */
     val warnings: List<String>,
+    /** Экран, где этот список меняют; `null`: такого нет или сейчас он не откроется. */
+    val editor: ListEditor?,
 ) {
     val isChanged get() = added.isNotEmpty() || removed.isNotEmpty()
 }
@@ -114,6 +123,9 @@ class ListsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun open(id: String) {
         choice.value = Choice(id)
+    }
+
+    fun refresh() {
         center.refresh()
     }
 
@@ -192,7 +204,13 @@ class ListsViewModel(private val app: Application) : AndroidViewModel(app) {
                 else if (content.isBuiltIn) add(context.getString(R.string.list_save_replaces))
                 if (content.broken.isNotEmpty()) add(context.getString(R.string.list_save_broken, content.broken.joinToString()))
             },
+            editor = if (spec is DumpSpec && spec.isEditedInApp && !list.isOwnerOff) editor(spec.packageName, texts) else null,
         )
+    }
+
+    private fun editor(packageName: String, texts: KillerTexts): ListEditor? {
+        val known = app.graph.killers.base.find(packageName)?.screens.orEmpty()
+        return OwnScreens(app).find(packageName, PackageState.ENABLED, known)?.let { ListEditor(texts.appName(packageName), it) }
     }
 
     private companion object {

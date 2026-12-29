@@ -11,6 +11,8 @@ import ru.antikiller.adb.shell.ShellCommand
 import ru.antikiller.adb.shell.ShellException
 import ru.antikiller.adb.shell.ShellExecutor
 import ru.antikiller.analyzer.codes.CodeEntry
+import ru.antikiller.analyzer.killers.KillerSignature
+import ru.antikiller.analyzer.killers.KillerSwitch
 import ru.antikiller.app.AppGraph
 import ru.antikiller.app.BuildConfig
 import ru.antikiller.app.R
@@ -47,6 +49,7 @@ class FirmwareReport(private val app: Context, private val graph: AppGraph, priv
             add(words.getString(R.string.report_lists) to graph.lists.lists.value.orEmpty().map { list(words, it) })
             add(words.getString(R.string.report_similar) to similar(system))
             add(words.getString(R.string.report_screens) to screens(system))
+            mechanisms().forEach { (signature, switch) -> add(words.getString(R.string.report_code, signature.name.get("en")) to ServiceCode(app).outline(switch.service, signature.packageName)) }
             if (shell != null) commands().forEach { command -> add("$ $command" to answer(words, shell, command)) }
         }
         val text = sections.joinToString("\n\n") { (title, lines) ->
@@ -94,7 +97,7 @@ class FirmwareReport(private val app: Context, private val graph: AppGraph, priv
             entry.kills?.let { "kills ${it.count}" }, "kills since boot ${entry.killsSinceBoot}",
             status.pids?.get(entry.packageName)?.let { if (it.isEmpty()) "no process" else "process" },
             check?.let { "verdict ${it.verdict}" }, check?.services?.takeIf { it.isNotEmpty() }?.joinToString(prefix = "services "),
-            check?.switch?.let { "switch $it" },
+            (check?.switch ?: status.mechanisms[entry.packageName])?.let { "switch $it" },
             entry.code?.let { "code ${it.calls.joinToString("+")} on ${it.triggers.joinToString("+")} in ${it.component}" },
         ).joinToString("  ")
     }
@@ -132,7 +135,7 @@ class FirmwareReport(private val app: Context, private val graph: AppGraph, priv
     }.sorted().take(MAX_LINES)
 
     private fun version(packageName: String): String? = try {
-        app.packageManager.getPackageInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES).let { "v${it.versionName}" }
+        app.packageManager.getPackageInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES).let { "v${it.versionName?.removePrefix("v")}" }
     } catch (_: PackageManager.NameNotFoundException) {
         null
     }
@@ -145,12 +148,16 @@ class FirmwareReport(private val app: Context, private val graph: AppGraph, priv
         val edited = graph.lists.base.lists.filterIsInstance<NameTypeSpec>().joinToString("") { " | grep -v '^${it.setting.key}='" }
         val dumps = graph.lists.base.lists.filterIsInstance<DumpSpec>().map { it.read }
         val backup = graph.killers.base.killers.flatMap { it.switchOff?.backup.orEmpty() }
-        return (dumps + backup).distinct() +
+        return (dumps + backup).distinct() + mechanisms().flatMap { it.second.study } +
             listOf("global", "system", "secure").map { "settings list $it | grep -iE '^[^=]*($WORDS)'$edited" } +
             "getprop | grep -iE '^\\[[^]]*($WORDS)'" +
             "ls -d /system/etc/* /system_ext/etc/* /product/etc/* /vendor/etc/* /odm/etc/* 2>/dev/null | grep -iE '($WORDS)[^/]*\$'" +
             SERVICES
     }
+
+    /** Механизмы этого телефона, которые живут отдельно от своих приложений. */
+    private fun mechanisms(): List<Pair<KillerSignature, KillerSwitch>> =
+        graph.killers.base.killers.filter { apps.state(it.packageName) != PackageState.MISSING }.mapNotNull { killer -> killer.switchOff?.let { killer to it } }
 
     private suspend fun answer(words: Context, shell: ShellExecutor, command: String): List<String> = try {
         val lines = shell.run(ShellCommand.read(command)).allOutput.lines().map { it.trimEnd() }.filter { it.isNotEmpty() }

@@ -2,6 +2,8 @@ package ru.antikiller.app
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.pm.ApplicationInfo
+import android.os.Build
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -140,11 +142,41 @@ class KillersTest {
                 assertEquals(1, killers.status.value!!.checks[name]!!.pids.size)
                 waitOnCard(R.string.process_running)
                 waitOnCard(R.string.killer_remove)
-                waitOnCard(R.string.remove_hint)
+                waitOnCard(R.string.stop_hint)
+
+                // Этот процесс запустил не Android, поэтому команда его не завершит. Об этом и должно быть сказано.
+                val button = app.getString(R.string.killer_stop_process)
+                waitUntilEnabled(button)
+                screen.onNodeWithTag("killers").performScrollToNode(hasText(button))
+                screen.onNodeWithText(button).performScrollTo().performClick()
+                waitFor(app.getString(R.string.not_changed_title))
+                screen.onNode(hasText(app.getString(R.string.process_stays), substring = true)).assertExists()
+                screen.onNode(hasAnyAncestor(hasTestTag("outcome")) and hasText(app.getString(R.string.action_cancel))).performClick()
+                assertEquals(1, killers.status.value!!.checks[name]!!.pids.size)
             }
         } finally {
             assertEquals(KillerOutcome.Changed(name, PackageState.ENABLED), after { killers.enable(name) })
         }
+    }
+
+    /** Настоящий процесс завершается, а отметка «остановлено» после возврата не остаётся. */
+    @Test
+    fun processIsEndedOnRequest() {
+        val name = WITH_SCREEN.first { app.packageManager.getLaunchIntentForPackage(it) != null }
+        fun pid() = testShell("pidof $name").trim()
+        testShell("am start -W -n ${app.packageManager.getLaunchIntentForPackage(name)!!.component!!.flattenToString()}")
+        testShell("input keyevent HOME")
+        assertNotEquals("", pid())
+        assertEquals(KillerOutcome.ProcessStopped(name), after { killers.stopProcess(name) })
+        assertEquals("", pid())
+        assertEquals(KillerOutcome.Forbidden("com.android.systemui"), after { killers.stopProcess("com.android.systemui") })
+        assertNotEquals("", testShell("pidof com.android.systemui").trim())
+
+        fun isStopped() = app.packageManager.getApplicationInfo(name, 0).flags and ApplicationInfo.FLAG_STOPPED != 0
+        assertTrue(isStopped())
+        assertEquals(KillerOutcome.Changed(name, PackageState.DISABLED), disable(name, DisableWay.DISABLE))
+        assertEquals(KillerOutcome.Changed(name, PackageState.ENABLED), after { killers.enable(name) })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) assertEquals(false, isStopped())
     }
 
     /** Прошивка вернула и приложение, и лимит: об этом сообщают уведомления, а лимит снимает кнопка в одном из них. */
@@ -252,6 +284,7 @@ class KillersTest {
 
     private companion object {
         /** Системные приложения, без которых эмулятор ничего не теряет. */
+        val WITH_SCREEN = listOf("com.android.deskclock", "com.google.android.deskclock", "com.android.calculator2", "com.android.gallery3d", "com.android.camera2", "com.android.documentsui")
         val HARMLESS = listOf("com.android.wallpaper.livepicker", "com.android.dreams.basic", "com.android.egg", "com.android.printspooler")
     }
 }

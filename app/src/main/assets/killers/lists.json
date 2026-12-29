@@ -35,11 +35,12 @@
       "package": "com.mediatek.duraspeed",
       "title": { "ru": "Исключения DuraSpeed", "en": "DuraSpeed exceptions" },
       "text": {
-        "ru": "Приложения, которые DuraSpeed не останавливает. Как менять этот список командой, не установлено, поэтому его можно только посмотреть.",
-        "en": "Apps that DuraSpeed does not stop. How to change this list with a command is not known, so it can only be viewed."
+        "ru": "Приложения, которые DuraSpeed не останавливает. Команда, которая меняла бы этот список, пока не найдена, поэтому здесь его можно только посмотреть, а отметить приложения нужно на экране DuraSpeed. Пока DuraSpeed выключен, список пуст и ни на что не влияет.",
+        "en": "Apps that DuraSpeed does not stop. No command that changes this list has been found yet, so here it can only be viewed, and apps are chosen on the DuraSpeed screen. While DuraSpeed is off, the list is empty and changes nothing."
       },
       "read": "dumpsys duraspeed config",
-      "key": "AppWhitelist"
+      "key": "AppWhitelist",
+      "editedInApp": true
     },
     {
       "format": "dump",

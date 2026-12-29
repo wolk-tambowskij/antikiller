@@ -186,7 +186,7 @@ private fun Filters(
             SwitchRow(
                 stringResource(R.string.codes_other_variants, otherVariants),
                 stringResource(R.string.codes_other_variants_text),
-                withOther, onWithOther,
+                withOther, onChange = onWithOther,
             )
         }
     }
