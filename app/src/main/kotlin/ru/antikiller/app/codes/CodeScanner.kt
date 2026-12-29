@@ -140,14 +140,19 @@ class CodeScanner(
         val report = try {
             analyze(files, device, isCancelled) { PhoneResources(context, app.packageName) }
         } catch (e: IOException) {
-            val problem = PackageProblem(ProblemKind.UNREADABLE, e.message.orEmpty())
-            shell?.let { analyzeCopy(files, device, it, isCancelled) } ?: PackageReport(app.packageName, version, emptyList(), problem)
+            shell?.let { analyzeCopy(files, device, it, isCancelled) } ?: unreadable(app, version, e)
+        } catch (e: VirtualMachineError) {
+            // Приложение не поместилось в память. Остальные от этого не зависят.
+            unreadable(app, version, e)
         }
         currentJob().ensureActive()
         return report
             // Версию сообщает система: по ней потом проверяется, не устарел ли разбор.
             .copy(packageName = app.packageName, versionCode = version)
     }
+
+    private fun unreadable(app: PackageInfo, version: Long, cause: Throwable) =
+        PackageReport(app.packageName, version, emptyList(), PackageProblem(ProblemKind.UNREADABLE, cause.message.orEmpty()))
 
     /** @throws IOException если файл не читается или устроен так, что разобрать его нельзя */
     private fun analyze(
@@ -184,6 +189,8 @@ class CodeScanner(
         return try {
             copies.use(files, shell) { analyze(it, device, isCancelled) { apk -> ArscResources(apk) } }
         } catch (_: IOException) {
+            null
+        } catch (_: VirtualMachineError) {
             null
         }
     }
