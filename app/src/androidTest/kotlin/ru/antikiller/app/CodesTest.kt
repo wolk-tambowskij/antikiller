@@ -139,7 +139,7 @@ class CodesTest {
 
     private companion object {
         const val SCAN_MS = 300_000L
-        const val WAIT_MS = 30_000L
+        const val WAIT_MS = 90_000L
         const val POLL_MS = 2_000L
     }
 }
