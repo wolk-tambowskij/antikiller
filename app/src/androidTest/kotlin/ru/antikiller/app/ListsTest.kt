@@ -197,7 +197,9 @@ class ListsTest {
         assertTrue(Build.FINGERPRINT in report)
         assertTrue("$ dumpsys duraspeed config" in report)
         assertTrue("settings list global" in report)
-        assertTrue("deviceidle" in report, "список служб")
+        // Имена идут по алфавиту: если есть последнее, список не обрезан.
+        val lastService = testShell("service list").trim().lines().last().substringAfter('\t').substringBefore(':')
+        assertTrue("deviceidle" in report && Regex("""(^|\s)${Regex.escape(lastService)}(\s|$)""").containsMatchIn(report), "список служб: $lastService")
         val own = app.packageManager.getInstalledApplications(0).filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }.map { it.packageName } - app.packageName
         assertEquals(emptyList(), own.filter { Regex("""(?<![\w.])${Regex.escape(it)}(?!\w)""").containsMatchIn(report) })
     }

@@ -162,7 +162,8 @@ class FirmwareReport(private val app: Context, private val graph: AppGraph, priv
     private suspend fun answer(words: Context, shell: ShellExecutor, command: String): List<String> = try {
         val lines = shell.run(ShellCommand.read(command)).allOutput.lines().map { it.trimEnd() }.filter { it.isNotEmpty() }
         when {
-            command == SERVICES -> listOf(lines.mapNotNull { SERVICE.matchEntire(it)?.groupValues?.get(1) }.joinToString(" ")).filter { it.isNotEmpty() }
+            // Служб бывает больше трёхсот: одной строкой они не помещаются в MAX_LINE.
+            command == SERVICES -> lines.mapNotNull { SERVICE.matchEntire(it)?.groupValues?.get(1) }.chunked(SERVICES_IN_LINE) { it.joinToString(" ") }
             lines.size > MAX_LINES -> lines.take(MAX_LINES) + words.getString(R.string.report_cut, lines.size)
             else -> lines
         }.map { it.take(MAX_LINE) }
@@ -177,6 +178,7 @@ class FirmwareReport(private val app: Context, private val graph: AppGraph, priv
         private const val MAX_LINES = 200
         private const val MAX_LINE = 4_000
         private const val SERVICES = "service list"
+        private const val SERVICES_IN_LINE = 20
         private val SERVICE = Regex("""\d+\s+([^:]+):.*""")
         private const val WORDS = "kill|white|clean|auto_?start|auto_?run|duraspeed|power_?sav|bg_|background|freez|protect"
         private val SIMILAR =
