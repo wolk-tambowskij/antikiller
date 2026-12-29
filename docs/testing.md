@@ -26,6 +26,9 @@
 - `ListsTest` covers the `name;type` format without losses, damaged and empty values, unknown packages, the built-in list,
   battery exceptions, the background permission, and what the selection screen shows. `PrivacyTest` checks what is
   hidden in the firmware report.
+- `VendorListsTest` covers the DuraSpeed list with a simulated service: an open method, a closed one, additions that land in
+  the system list, a refusal and a lost connection. It also covers app operations, lists with commas, the memory of
+  changes, and the file with lists.
 - `ServiceOutlineTest` checks the outline of a vendor service that goes into the firmware report.
 - `RussianTextsTest` checks that every Russian text addresses the owner in the same informal way.
 - `ShellBasicsTest` checks quoting with a real `sh`, package names, and the journal.
@@ -45,7 +48,8 @@
   the codes tab only while connected. An
   emulator's adbd does not listen on TCP by itself, so the script opens the port with `adb reverse`.
 - `ListsTest`: a battery exception is added and removed through the screen, and the background permission returns to its
-  previous value; the `pri_morning_kill_white` setting is written without losing unknown entries and is deleted; the
+  previous value; the `pri_morning_kill_white` setting is written without losing unknown entries and is deleted; the switch
+  for unused apps is changed; an operation is read by its number; lists are saved to a file and restored; the
   firmware report has no apps installed by the owner; the outline of a real system service is read (skipped where
   Android keeps the code of its services outside the JAR, as on Android 8).
 - `KillersTest`: a hidden limit of 18 processes is set and reset with the button; a harmless system app is
@@ -61,7 +65,8 @@ An emulator does not show how a manufacturer's firmware behaves.
 
 ## Phone
 
-Only the owner of the reference phone, RugOne Xever 7 Pro with Android 16, can check:
+The Autostart and HyperOS lists need a Xiaomi phone. Only the owner of the reference phone, RugOne Xever 7 Pro with
+Android 16, can check:
 
 - pairing by replying in the notification;
 - reconnecting after a restart without a code;
@@ -69,7 +74,8 @@ Only the owner of the reference phone, RugOne Xever 7 Pro with Android 16, can c
 - the list of codes and its descriptions;
 - real killers: whether DuraSpeed obeys the commands, whether the process of a disabled Screen Off Killer ends, and
   whether disabled apps stay off after a restart;
-- whether Screen Off Killer obeys its exception list written by AntiKiller, and how DuraSpeed's list can be written;
+- whether Screen Off Killer obeys its exception list written by AntiKiller;
+- whether DuraSpeed accepts its list from the shell, whether apps can be removed from it, and when it is reset;
 - whether the process limit is reset on its firmware and whether it comes back;
 - whether the phone's own Phone app runs a code. The AOSP one in the Android 8 emulator does not: it runs a
   code only when it is typed or pasted.

@@ -6,6 +6,7 @@ import ru.antikiller.adb.shell.ShellExecutor
 import ru.antikiller.adb.shell.shellQuote
 import ru.antikiller.adb.system.SettingKey
 import ru.antikiller.adb.system.changeState
+import ru.antikiller.adb.system.getRawSetting
 import ru.antikiller.adb.system.getSetting
 import ru.antikiller.adb.system.putSetting
 import ru.antikiller.app.killers.KeyedDump
@@ -106,6 +107,24 @@ class NameTypeSetting(private val shell: ShellExecutor, private val user: Int, p
 
     private suspend fun builtIn(): List<String> =
         spec.builtIn + spec.builtInFrom?.let { XmlList.items(shell, it.file, it.tag) }.orEmpty().filter { PackageName.parse(it) != null }
+}
+
+/** Имена через запятую. Чужую настройку с нуля не создаём: без неё неизвестно, читает ли её прошивка. */
+class NamesSetting(private val shell: ShellExecutor, private val user: Int, spec: NamesSpec) : EditableList {
+    private val key = SettingKey(spec.setting.table.command, spec.setting.key)
+
+    override suspend fun read(): ListContent? {
+        val (packages, others) = (items() ?: return null).partition { PackageName.parse(it) != null }
+        return ListContent(packages.toSet(), processes = others, isStored = true)
+    }
+
+    override suspend fun change(added: Set<String>, removed: Set<String>): ListContent? {
+        val current = items() ?: return null
+        shell.putSetting(user, key, (current - removed + added.map { PackageName.of(it).value }).distinct().joinToString(","))
+        return read()
+    }
+
+    private suspend fun items(): List<String>? = shell.getRawSetting(user, key)?.split(',', ' ')?.filter { it.isNotEmpty() }
 }
 
 /** Значение в выводе команды: только просмотр. */

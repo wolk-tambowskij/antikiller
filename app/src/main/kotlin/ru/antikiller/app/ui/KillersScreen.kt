@@ -81,7 +81,10 @@ fun KillersScreen(model: KillersViewModel = viewModel(), listsModel: ListsViewMo
     val shown = content ?: return
     val connected = connection != null
     val listOutcome by listsModel.outcome.collectAsStateWithLifecycle()
+    val restored by listsModel.restored.collectAsStateWithLifecycle()
+    val isSaving by listsModel.isSaving.collectAsStateWithLifecycle()
     listOutcome?.let { SavedDialog(it, listsModel::appName, listsModel::outcomeShown) }
+    restored?.let { RestoredDialog(it, listsModel, listsModel::outcomeShown) }
     openList?.let { return ListScreen(it, listsModel, connected) }
     // Пока идёт одно действие, начинать другое нельзя. Простое чтение ничему не мешает.
     val canChange = connected && work !is KillerWork.Changing && work !is KillerWork.Scanning
@@ -111,7 +114,7 @@ fun KillersScreen(model: KillersViewModel = viewModel(), listsModel: ListsViewMo
             if (shown.status.readMillis != null) item(key = "limit") {
                 LimitCard(shown.status.limit, shown.isLimitBack, canChange, onReset = model::resetLimit)
             }
-            item(key = "lists") { ListsSection(lists, connected, onOpen = listsModel::open) }
+            item(key = "lists") { ListsSection(lists, connected, isSaving, onOpen = listsModel::open) }
             group("known", shown.known, R.string.killers_known, null, item)
             group("suspicions", shown.suspicions, R.string.killers_suspicions, R.string.killers_suspicions_text, item)
             group("untouchable", shown.untouchable, R.string.killers_untouchable, R.string.killers_untouchable_text, item)

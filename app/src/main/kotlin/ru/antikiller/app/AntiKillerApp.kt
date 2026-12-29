@@ -6,8 +6,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import ru.antikiller.adb.connect.ConnectionState
 import ru.antikiller.adb.journal.CommandJournal
@@ -20,6 +22,7 @@ import ru.antikiller.app.codes.CodeScanner
 import ru.antikiller.app.connection.ConnectionController
 import ru.antikiller.app.killers.KillerCenter
 import ru.antikiller.app.killers.KillerWatch
+import ru.antikiller.app.killers.SwitchState
 import ru.antikiller.app.lists.ListCenter
 import ru.antikiller.app.report.FirmwareReport
 import java.io.File
@@ -49,9 +52,8 @@ class AppGraph(app: Application) {
     val codeRunner = CodeRunner(app, scope, ::readyShell)
 
     val killers = KillerCenter(app, scope, ::readyShell)
-    val killerWatch = KillerWatch(app, killers)
-
-    val lists = ListCenter(app, scope, ::readyShell)
+    val lists = ListCenter(app, scope, ::readyShell) { killers.status.value?.mechanisms?.get(it) == SwitchState.OFF }
+    val killerWatch = KillerWatch(app, killers, lists)
     val report = FirmwareReport(app, this, ::readyShell)
 
     init {
@@ -62,6 +64,8 @@ class AppGraph(app: Application) {
                 lists.refresh()
             }
         }
+        // Список DuraSpeed зависит от того, включён ли сам DuraSpeed.
+        scope.launch { killers.status.mapNotNull { it?.mechanisms }.distinctUntilChanged().drop(1).collect { lists.refresh() } }
     }
 
     /** Готовое подключение. Само подключаться ради кодов и киллеров приложение не должно. */

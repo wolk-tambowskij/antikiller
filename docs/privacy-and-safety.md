@@ -11,6 +11,8 @@
   stay in the app's private directory.
 - The firmware report is made only when you press its button and goes only where you send it. Apps you installed are
   replaced with a mark in it.
+- The file with exception lists is made only when you press its button and is kept where you choose. It contains package
+  names of your apps.
 - The journal stays on the phone until you share it. It can contain names of installed apps.
 - The pairing key is stored in the app's private directory. It is excluded from cloud backup and from
   transfer to another phone.
@@ -43,6 +45,7 @@ Shizuku adds its own permission for the connection between the two apps.
 - Packages the phone cannot work without are never disabled. The ban is in `PackageControl`, and tests cover it.
 - Exception lists are written only after a window that names what is added and removed. Lists in an unknown format are only
   shown. System partitions are never written, so a list that lives there can only be viewed.
+- Lists that the firmware resets are brought back only by a button, in the app or in the notification.
 - The process limit is reset only by a button, even if the firmware sets it again.
 - The previous value of every changed setting is saved and can be returned.
 

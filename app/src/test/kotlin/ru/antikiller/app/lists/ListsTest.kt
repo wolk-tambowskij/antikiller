@@ -196,7 +196,7 @@ class ListsTest {
     @Test
     fun `lists that can only be viewed`() = runBlocking {
         val phone = FakeListsPhone()
-        val dump = base.lists.filterIsInstance<DumpSpec>().first { it.key == "AppWhitelist" }
+        val dump = base.lists.filterIsInstance<DumpSpec>().single { !it.isEditable }.copy(key = "AppWhitelist")
         val xml = base.lists.filterIsInstance<XmlSpec>().single()
         assertNull(DumpList(phone, dump).read())
         assertNull(XmlList(phone, xml).read())
@@ -276,5 +276,12 @@ class ListsTest {
         assertEquals(emptyMap(), ListPage.toggled(content, once, "com.a"))
         assertEquals(mapOf("com.a" to false, "com.b" to true), ListPage.toggled(content, once, "com.b"))
         assertEquals(once, ListPage.toggled(content, once, "com.f"))
+    }
+
+    @Test
+    fun `marks of the firmware for absent apps are not shown`() {
+        val page = ListPage.build(ListContent(setOf("com.gone"), fixed = setOf("com.vendor.gone", "com.a")), apps, AppGroup.OWN, "", emptyMap())
+        assertEquals(listOf("com.gone"), page.missing.map { it.packageName })
+        assertEquals(listOf("com.a"), page.saved.map { it.packageName })
     }
 }

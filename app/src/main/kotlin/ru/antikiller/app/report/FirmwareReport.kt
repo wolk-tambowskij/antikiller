@@ -21,7 +21,6 @@ import ru.antikiller.app.killers.KillerStatus
 import ru.antikiller.app.killers.PackageState
 import ru.antikiller.app.killers.PhoneApps
 import ru.antikiller.app.lists.DumpSpec
-import ru.antikiller.app.lists.NameTypeSpec
 import ru.antikiller.app.lists.PhoneList
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
@@ -107,7 +106,7 @@ class FirmwareReport(private val app: Context, private val graph: AppGraph, priv
         val content = list.content ?: return "${list.id}: ${words.getString(R.string.report_nothing)}"
         val names = when {
             list.spec == null -> content.fixed
-            list.spec is NameTypeSpec && !content.isBuiltIn -> emptySet()
+            list.isEditable && list.spec !is DumpSpec && !content.isBuiltIn -> emptySet()
             else -> content.packages
         }
         val state = listOfNotNull("built-in".takeIf { content.isBuiltIn }, "unreadable".takeIf { content.isUnreadable }).joinToString("") { " ($it)" }
@@ -145,7 +144,7 @@ class FirmwareReport(private val app: Context, private val graph: AppGraph, priv
      * попасть даже в журнал. Списки, которые правит сам AntiKiller, тоже исключены.
      */
     private fun commands(): List<String> {
-        val edited = graph.lists.base.lists.filterIsInstance<NameTypeSpec>().joinToString("") { " | grep -v '^${it.setting.key}='" }
+        val edited = graph.lists.base.lists.mapNotNull { it.setting }.joinToString("") { " | grep -v '^${it.key}='" }
         val dumps = graph.lists.base.lists.filterIsInstance<DumpSpec>().map { it.read }
         val backup = graph.killers.base.killers.flatMap { it.switchOff?.backup.orEmpty() }
         return (dumps + backup).distinct() + mechanisms().flatMap { it.second.study } +

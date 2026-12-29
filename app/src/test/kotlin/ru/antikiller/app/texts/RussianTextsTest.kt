@@ -24,6 +24,6 @@ class RussianTextsTest {
     private companion object {
         /** «Вы», «ваш» и глаголы вроде «нажмите», «откройте», «начнёте». */
         val FORMAL = Regex("""(?<![а-яё])(?:вы|вас|вам|вами|ваш[а-яё]*|[а-яё]+(?:[йь]те|[иеё]те)(?:сь)?)(?![а-яё])""", RegexOption.IGNORE_CASE)
-        val NOT_FORMAL = setOf("ответе")
+        val NOT_FORMAL = setOf("ответе", "отчёте")
     }
 }

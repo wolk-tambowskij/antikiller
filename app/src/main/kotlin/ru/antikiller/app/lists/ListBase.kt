@@ -22,9 +22,21 @@ sealed interface VendorList {
     val packageName: String
     val title: Localized
     val text: Localized
+
+    /** Известно, как этот список записать. */
+    val isEditable: Boolean get() = false
+
+    /** Прошивка время от времени составляет список заново, поэтому сделанное здесь нужно помнить. */
+    val isForgetful: Boolean get() = false
+
+    /** С какой версии Android он есть. */
+    val minSdk: Int get() = 0
+
+    /** Настройка, где хранится список владельца. */
+    val setting: SettingAddress? get() = null
 }
 
-/** Настройка вида `имя;тип#имя;тип`, где тип `0` это пакет, а `1` процесс. Единственный формат, который можно менять. */
+/** Настройка вида `имя;тип#имя;тип`, где тип `0` это пакет, а `1` процесс. */
 @Serializable
 @SerialName("name-type")
 data class NameTypeSpec(
@@ -32,12 +44,67 @@ data class NameTypeSpec(
     @SerialName("package") override val packageName: String,
     override val title: Localized,
     override val text: Localized,
-    val setting: SettingAddress,
+    override val setting: SettingAddress,
     /** Что действует, пока настройка не задана. Заданный список заменяет это целиком. */
     val builtIn: List<String>,
     /** Файл прошивки, который дополняет вшитый список. */
     val builtInFrom: XmlItems? = null,
-) : VendorList
+) : VendorList {
+    override val isEditable get() = true
+}
+
+/** Настройка, где имена пакетов стоят через запятую. */
+@Serializable
+@SerialName("names")
+data class NamesSpec(
+    override val id: String,
+    @SerialName("package") override val packageName: String,
+    override val title: Localized,
+    override val text: Localized,
+    override val setting: SettingAddress,
+) : VendorList {
+    override val isEditable get() = true
+    override val isForgetful get() = true
+}
+
+/** Операция `appops`: у отмеченных приложений один режим, у остальных другой. */
+@Serializable
+@SerialName("app-op")
+data class AppOpSpec(
+    override val id: String,
+    @SerialName("package") override val packageName: String,
+    override val title: Localized,
+    override val text: Localized,
+    /** Имя операции Android или номер, если её добавила прошивка. */
+    val operation: String,
+    /** Операция прошивки, которая повторяет первую на её экране. Есть не во всех версиях. */
+    val mirror: String? = null,
+    val selected: String,
+    val other: String,
+    /** Режим задаётся всему uid, а не пакету. */
+    @SerialName("forUid") val isForUid: Boolean = false,
+    /** Приложения для такой и более старой версии Android отмечены, пока режим не задан. */
+    val selectedUpTo: Int = 0,
+    override val minSdk: Int = 0,
+) : VendorList {
+    override val isEditable get() = true
+}
+
+/**
+ * Как записать список, который служба держит в памяти. Код для вызова берётся из приложения этой же
+ * службы на телефоне, поэтому метод вызывается по имени, а его номер угадывать не нужно.
+ */
+@Serializable
+data class ServiceWrite(
+    val service: String,
+    @SerialName("interface") val type: String,
+    /** Метод, который принимает весь список целиком. */
+    val method: String,
+    /** Команда, которая умеет только добавлять: запасной путь, если метод закрыт. */
+    val add: String,
+    /** Список системных приложений в том же выводе. Служба могла записать добавленное и туда. */
+    val system: String,
+)
 
 /** Значение в выводе команды. */
 @Serializable
@@ -49,9 +116,13 @@ data class DumpSpec(
     override val text: Localized,
     val read: String,
     val key: String,
+    val write: ServiceWrite? = null,
     /** Список меняется на экране самого приложения. */
     @SerialName("editedInApp") val isEditedInApp: Boolean = false,
-) : VendorList
+) : VendorList {
+    override val isEditable get() = write != null
+    override val isForgetful get() = write != null
+}
 
 /** Файл прошивки. */
 @Serializable

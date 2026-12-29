@@ -39,6 +39,10 @@ sealed interface LimitReset {
     data class StillThere(val limit: ProcessLimit?, val answer: String) : LimitReset
 }
 
+/** Команда, которая запускает из [apk] программу [mainClass] от имени shell. */
+fun ownProgram(apk: String, mainClass: String, vararg arguments: String): String =
+    (listOf("CLASSPATH=${shellQuote(apk)} app_process /system/bin", shellQuote(mainClass)) + arguments.map(::shellQuote)).joinToString(" ")
+
 class ProcessLimitControl(private val shell: ShellExecutor) {
 
     suspend fun read(): ProcessLimit? = ProcessLimit.parse(shell.run(ShellCommand.read("dumpsys activity settings")).stdout)
@@ -49,7 +53,7 @@ class ProcessLimitControl(private val shell: ShellExecutor) {
      */
     suspend fun reset(apk: String, mainClass: String): LimitReset {
         val answer = try {
-            shell.run(ShellCommand.change("CLASSPATH=${shellQuote(apk)} app_process /system/bin ${shellQuote(mainClass)}")).allOutput
+            shell.run(ShellCommand.change(ownProgram(apk, mainClass))).allOutput
         } catch (e: ShellException) {
             if (!e.outcomeUnknown) throw e
             e.message.orEmpty()

@@ -16,6 +16,8 @@ class ServiceOutlineTest {
             invoke-virtual {p0, v0}, Lcom/example/SpeedService;->enforce(Ljava/lang/String;)V
             invoke-static {v0, v0}, Landroid/util/Slog;->d(Ljava/lang/String;Ljava/lang/String;)I
             iput-object p1, p0, Lcom/example/SpeedService;->mList:Ljava/util/List;
+            sput-object p1, Lcom/example/utils/a;->n:Ljava/util/List;
+            sget v0, Lcom/example/R${"$"}string;->name:I
             return-void
         .end method
     """
@@ -27,7 +29,7 @@ class ServiceOutlineTest {
         assertTrue("  TRANSACTION_setAppWhitelist = 5" in lines)
         assertTrue("  FILE = \"/data/system/list.xml\"" in lines)
         val at = lines.indexOf("  setAppWhitelist(List, int[]): void")
-        assertEquals(listOf("    \"android.permission.SECRET\"", "    -> mList, SpeedService.enforce"), lines.subList(at + 1, at + 3))
+        assertEquals(listOf("    \"android.permission.SECRET\"", "    -> mList, utils.a.n, SpeedService.enforce"), lines.subList(at + 1, at + 3))
         assertTrue(lines.none { "Other" in it || "Slog" in it })
     }
 }

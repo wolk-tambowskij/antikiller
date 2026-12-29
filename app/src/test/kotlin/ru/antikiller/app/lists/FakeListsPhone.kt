@@ -42,6 +42,7 @@ class FakeListsPhone(private val installed: Set<String> = emptySet()) : ShellExe
             text.startsWith("settings delete --user") && !hasUserInDelete -> return ShellResult(255, "", "--user not supported for delete and list.\n")
             text.startsWith("settings delete ") -> { settings -= words.takeLast(2).joinToString("/"); "Deleted 1 rows" }
             text.startsWith("settings put ") -> { settings[words[4] + "/" + words[5]] = words.drop(6).joinToString(" ").trim('\''); "" }
+            text.startsWith("cmd appops query-op ") -> dumps[text]
             text.startsWith("cmd appops ") -> appops(words) ?: return ShellResult(255, "", "Error: Unknown operation string: ${words[6]}")
             text.startsWith("cat ") -> files[words[1].trim('\'')]
             else -> dumps[text]
@@ -51,6 +52,12 @@ class FakeListsPhone(private val installed: Set<String> = emptySet()) : ShellExe
     }
 
     private fun appops(words: List<String>): String? {
+        // Операции, у которых режим читает само приложение.
+        if (words[5] == "--uid" || words[6].all { it.isDigit() }) {
+            val (name, operation, mode) = words.takeLast(3)
+            modes["$operation $name"] = mode
+            return ""
+        }
         val (name, operation) = words.drop(5)
         if (operation == "RUN_ANY_IN_BACKGROUND" && !hasAnyInBackground) return null
         if (words[2] == "set") { if (words[7] == "allow" && !hasAnyInBackground) modes -= name else modes[name] = words[7]; return "" }

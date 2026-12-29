@@ -186,10 +186,16 @@ is needed.
 | List | Where it exists | What you can do |
 |---|---|---|
 | Battery saving exceptions | Every phone | Change. Entries set by the firmware are shown but cannot be cleared |
+| Do not pause when unused | Android 11 and newer | Change. The same as the “Manage app if unused” switch in the app info |
 | Screen Off Killer exceptions | Phones with Screen Off Killer | Change, or return the built-in list |
 | List from the firmware for Screen Off Killer | If the firmware has the file | View |
-| DuraSpeed exceptions | Phones with DuraSpeed, if it shows them | View, and a button that opens DuraSpeed, where the list is changed. No command that writes it is known. While DuraSpeed is off, the list is empty |
+| DuraSpeed exceptions | Phones with DuraSpeed | Change while the DuraSpeed mechanism is on. The selection lasts until a restart, see below |
 | DuraSpeed: system parts | The same phones | View: the firmware sets this list |
+| Autostart (Xiaomi) | Phones with the MIUI or HyperOS Security app | Change |
+| Do not freeze in the background (HyperOS) | If the firmware has this setting | Change. The firmware may make the list anew |
+
+Writing the DuraSpeed, Xiaomi and HyperOS lists follows their code and public descriptions and has not been checked on real
+phones yet. AntiKiller always reads the list back, so it will not call a refused change saved.
 
 All of them open the same screen: search, **User apps** and **System** tabs, apps already in the list first. Tap an app to
 select it. Nothing changes until you press **Save** and confirm: the window names what is added and what is
@@ -203,15 +209,34 @@ removed. Then AntiKiller reads the list back and tells you whether the phone acc
 - **Screen Off Killer exceptions** replace its built-in list entirely, so on the first opening the built-in apps are
   already selected. No restart is needed. If no app is left, the built-in list takes effect again. While Screen Off
   Killer is disabled, the list has no effect.
+- **Do not pause when unused** is about apps you have not opened for a long time, usually about three months: Android stops
+  them and takes their permissions away. It does not affect what is stopped after the screen turns off. Apps made for
+  Android 10 and older are selected from the start: Android does not pause them unless told to.
+- **DuraSpeed exceptions** are kept by DuraSpeed only in memory. After a restart, or after a change on its own screen,
+  DuraSpeed sends its own list and the selection made here is gone. AntiKiller remembers it: the card and the list show what
+  was reset, and **Bring back** writes it again. After a restart a notification with the same button appears if the
+  connection is restored automatically; otherwise the notification asks you to open the app. **Leave as it is** forgets the
+  changes. AntiKiller does not bring anything back by itself. The DuraSpeed screen does not show what was selected here. On
+  some firmware the service may accept only additions; then AntiKiller says that the app was not removed.
 
 If the firmware has its own screen for autostart or background work and it can be opened from another app, the card has a
-button for it.
+button for it. For Samsung, Oppo, Vivo, Huawei and others this is the only way: no command for their lists is known.
+
+### Saving the lists to a file
+
+**Save to a file** writes the selection from every list you can change to a file, in the place you choose. Built-in lists and
+the marks of the firmware are not included. The file contains package names of your apps.
+
+**Restore from a file** first shows what will change in each list. By default apps are only added; **Clear the extra
+selection** makes the lists the same as in the file. Apps that are not installed and lists that the phone does not have are
+named and skipped. The result is shown for each list separately. The file works on another phone too.
 
 ## Firmware report
 
 **Journal → Firmware report → Share the report** makes a text file for teaching AntiKiller an unknown phone: the model and
 version, codes and killers found, system apps and screens with similar names, and the phone's answers to reading
-commands. Run both searches and connect first, otherwise those parts are empty. If the phone has DuraSpeed, the report also
+commands. Run both searches and connect first, otherwise those parts are empty. Without a connection the app asks before
+making the report. If the phone has DuraSpeed, the report also
 lists what its service can do, read from its code: names of classes and methods, texts in them, and what they call.
 
 The apps you installed are replaced with a mark, lists you made are shown only as numbers, and addresses and long numbers are

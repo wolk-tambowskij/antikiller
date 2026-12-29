@@ -15,7 +15,7 @@ The app is being built in stages. Only what is marked as ready exists in the cod
 | Connection | Wireless debugging with a one-time code, ADB over TCP, Shizuku, root; command journal | Ready, checked on a real phone |
 | Secret codes | Finds dialer codes such as `*#*#1234#*#*` in system apps, explains them, opens their screens or runs them through the Phone app | Ready, checked on a real phone |
 | Killers | Finds and reversibly disables firmware components that kill background apps, resets the hidden process limit | Works on emulators, awaits a check on a real phone |
-| Exception lists | Edits battery and vendor exception lists, produces a firmware report | Works on emulators, awaits a check on a real phone |
+| Exception lists | Edits battery and vendor exception lists, saves them to a file and restores them, produces a firmware report | Works on emulators, awaits a check on a real phone |
 
 - Android 8.0 and newer, any manufacturer. Interface in English and Russian.
 - No analytics, no ads, no servers. The app talks only to `127.0.0.1`.

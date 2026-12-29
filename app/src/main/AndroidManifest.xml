@@ -64,7 +64,7 @@
         </receiver>
 
         <receiver
-            android:name=".killers.ResetLimitReceiver"
+            android:name=".killers.WatchButtonReceiver"
             android:exported="false" />
 
         <provider

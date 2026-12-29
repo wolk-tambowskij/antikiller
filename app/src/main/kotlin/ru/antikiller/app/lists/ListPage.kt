@@ -16,7 +16,7 @@ enum class AppGroup { OWN, SYSTEM }
 data class ListPage(
     /** Уже в списке. Стоят первыми, а только что отмеченное остаётся на месте, чтобы не убегать из-под пальца. */
     val saved: List<ListRow>,
-    /** Есть в списке, но нет на телефоне. */
+    /** Есть в списке, но нет на телефоне. Отметки прошивки сюда не входят: сделать с ними всё равно ничего нельзя. */
     val missing: List<ListRow>,
     val others: List<ListRow>,
     /** Сколько приложений нашлось в каждой группе. */
@@ -50,8 +50,8 @@ data class ListPage(
             return ListPage(
                 saved = saved.map(::row).sortedBy { it.isFixed },
                 // Пока прочитаны не все приложения, судить рано.
-                missing = if (!apps.isComplete) emptyList() else (inList - apps.items.keys).filter { matches(it) }.sorted().map { name ->
-                    ListRow(name, name, isChecked = name in content.fixed || changes[name] ?: true, isFixed = name in content.fixed, isInstalled = false)
+                missing = if (!apps.isComplete) emptyList() else (content.packages - apps.items.keys).filter { matches(it) }.sorted().map { name ->
+                    ListRow(name, name, isChecked = changes[name] ?: true, isInstalled = false)
                 },
                 others = others.map(::row),
                 counts = AppGroup.entries.associateWith { wanted -> found.count { it.isSystem == (wanted == AppGroup.SYSTEM) } },

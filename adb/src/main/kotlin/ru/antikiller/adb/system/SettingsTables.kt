@@ -18,8 +18,13 @@ data class SettingKey(val table: String, val key: String) {
     }
 }
 
-suspend fun ShellExecutor.getSetting(user: Int, setting: SettingKey): String? =
-    run(ShellCommand.read("settings get --user $user ${setting.table} ${setting.key}")).stdout.trim().takeIf { it != "null" && it.isNotEmpty() }
+suspend fun ShellExecutor.getSetting(user: Int, setting: SettingKey): String? = getRawSetting(user, setting)?.ifEmpty { null }
+
+/** В отличие от [getSetting], отличает пустую настройку от незаданной. */
+suspend fun ShellExecutor.getRawSetting(user: Int, setting: SettingKey): String? {
+    val result = run(ShellCommand.read("settings get --user $user ${setting.table} ${setting.key}"))
+    return result.stdout.trim().takeIf { result.exitCode == 0 && it != "null" }
+}
 
 /** @param value `null`: удалить настройку. @return совпало ли прочитанное после команды значение */
 suspend fun ShellExecutor.putSetting(user: Int, setting: SettingKey, value: String?): Boolean {

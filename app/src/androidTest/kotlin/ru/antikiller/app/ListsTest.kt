@@ -1,6 +1,7 @@
 package ru.antikiller.app
 
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import androidx.compose.ui.test.hasAnyAncestor
@@ -17,7 +18,10 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -27,12 +31,21 @@ import org.junit.runner.RunWith
 import ru.antikiller.adb.connect.MethodKind
 import ru.antikiller.app.killers.PackageState
 import ru.antikiller.app.killers.PhoneApps
+import ru.antikiller.app.lists.AppOpList
+import ru.antikiller.app.lists.AppOpSpec
 import ru.antikiller.app.lists.BackgroundWork
+import ru.antikiller.app.lists.ListOutcome
 import ru.antikiller.app.lists.PhoneList
+import ru.antikiller.app.lists.PhoneModes
 import ru.antikiller.app.report.ServiceCode
+import ru.antikiller.app.ui.BackupStep
+import ru.antikiller.app.ui.BackupViewModel
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /** Списки исключений на настоящем Android. Подключение то же, что в [TcpConnectionTest]. */
 @RunWith(AndroidJUnit4::class)
@@ -97,6 +110,72 @@ class ListsTest {
             confirm(R.string.list_reset)
             assertEquals("null", vendorList())
         }
+    }
+
+    /** Тумблер «Остановить работу приложения при простое» в сведениях о приложении. */
+    @Test
+    fun unusedAppsAreLeftAlone() {
+        assumeTrue("такая остановка есть с Android 11", Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        val operation = "AUTO_REVOKE_PERMISSIONS_IF_UNUSED"
+        fun mode() = testShell("cmd appops get $name $operation").trim()
+        testShell("cmd appops set --uid $name $operation allow")
+        open("unused_apps") {
+            choose()
+            assertTrue("$operation: ignore" in mode(), mode())
+            choose()
+            assertTrue("$operation: allow" in mode(), mode())
+        }
+    }
+
+    /** Операции прошивок имён не имеют: они читаются закрытым методом, а до Android 10 командой. */
+    @Test
+    fun operationIsReadAndChangedByItsNumber() {
+        val modes = PhoneModes(app)
+        val spec = app.graph.lists.base.lists.filterIsInstance<AppOpSpec>().first { !it.isForUid }
+            .copy(operation = RUN_IN_BACKGROUND, mirror = null, selected = "ignore", other = "allow")
+        val list = AppOpList(manager, 0, spec, modes)
+        try {
+            assertTrue(name in runBlocking { list.change(setOf(name), emptySet()) }!!.packages)
+            assertTrue("ignore" in testShell("cmd appops get $name RUN_IN_BACKGROUND"))
+            assertFalse(name in runBlocking { list.change(emptySet(), setOf(name)) }!!.packages)
+        } finally {
+            testShell("cmd appops reset $name")
+        }
+        assertEquals(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q, modes.read(RUN_IN_BACKGROUND) != null)
+        assertNull(modes.read("10008"), "вне Xiaomi такой операции нет")
+    }
+
+    @Test
+    fun listsAreSavedToAFileAndRestored() {
+        val lists = app.graph.lists
+        val file = File(app.cacheDir, "lists.json")
+        val model = BackupViewModel(app)
+        fun step(action: () -> Unit): BackupStep = runBlocking {
+            model.close()
+            action()
+            withTimeout(1.minutes) { model.step.filterNotNull().first() }
+        }
+        testShell("dumpsys deviceidle whitelist +$name")
+        runBlocking { lists.refresh().await() }
+        assertTrue(model.hasMarks())
+        assertTrue(step { model.write(Uri.fromFile(file), app.resources.configuration) } is BackupStep.Written)
+        assertTrue("\"$name\"" in file.readText())
+
+        testShell("dumpsys deviceidle whitelist -$name")
+        runBlocking { lists.refresh().await() }
+        val preview = step { model.read(Uri.fromFile(file), app.resources.configuration) } as BackupStep.Preview
+        assertEquals(setOf(name), preview.plan.edits(isExact = false).getValue(PhoneList.BATTERY).added)
+        model.restore(preview, isExact = false)
+        val outcomes = runBlocking { withTimeout(1.minutes) { lists.restored.filterNotNull().first() } }
+        lists.outcomeShown()
+        assertEquals(listOf<ListOutcome>(ListOutcome.Saved(PhoneList.BATTERY, isBuiltIn = false)), outcomes)
+        assertTrue("user,$name" in testShell("dumpsys deviceidle whitelist"))
+        // Исключение снято в обход приложения: запомненное о нём не должно мешать другим проверкам.
+        testShell("dumpsys deviceidle whitelist -$name")
+
+        file.writeText("что-то другое")
+        assertEquals(BackupStep.NotOurs, step { model.read(Uri.fromFile(file), app.resources.configuration) })
+        assertEquals(BackupStep.NotRead, step { model.read(Uri.fromFile(File(app.cacheDir, "gone")), app.resources.configuration) })
     }
 
     /** Код системных служб на настоящем телефоне читается без подключения. */
@@ -164,5 +243,8 @@ class ListsTest {
 
     private companion object {
         const val VENDOR = "pri_morning_kill_white"
+
+        /** Номер один и тот же с Android 8. */
+        const val RUN_IN_BACKGROUND = "63"
     }
 }

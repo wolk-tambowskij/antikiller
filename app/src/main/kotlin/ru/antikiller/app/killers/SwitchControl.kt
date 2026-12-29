@@ -1,6 +1,7 @@
 package ru.antikiller.app.killers
 
 import kotlinx.serialization.Serializable
+import ru.antikiller.adb.shell.PackageName
 import ru.antikiller.adb.shell.ShellCommand
 import ru.antikiller.adb.shell.ShellExecutor
 import ru.antikiller.adb.system.SettingKey
@@ -37,6 +38,9 @@ class KeyedDump private constructor(private val values: Map<String, String>) {
 
     /** Имена пакетов из списка. */
     fun packages(key: String): List<String> = values[key.lowercase()].orEmpty().split(SEPARATORS).filter { PACKAGE.matches(it) }.distinct()
+
+    /** Всё, что похоже на имена, даже без точки: `android` это тоже пакет. */
+    fun names(key: String): List<String> = values[key.lowercase()].orEmpty().split(SEPARATORS).filter { PackageName.parse(it) != null }.distinct()
 
     companion object {
         private val LINE = Regex("""\s*([A-Za-z][\w ]*?)\s*[:=]\s*(.*)""")

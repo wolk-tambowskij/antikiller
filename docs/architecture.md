@@ -187,8 +187,11 @@ by `dumpsys activity settings`.
 |---|---|
 | `ServiceOutline` (`:analyzer`), `ServiceCode` | An outline of a vendor service for the firmware report, made from its APK and system JARs |
 | `ListBase` | Exception lists of vendor mechanisms from `killers/lists.json`: format, address, texts |
-| `BatteryList`, `NameTypeSetting` | Read, change and read again. The only two formats that are written |
+| `BatteryList`, `NameTypeSetting`, `NamesSetting`, `AppOpList`, `ServiceList` | Read, change and read again: the formats that can be written |
 | `DumpList`, `XmlList` | Read a command's output or a file |
+| `ServiceCall` | A program for `app_process` that passes a list of names to a method of a vendor service |
+| `ListMemory`, `ListEdits` | The previous background permissions, and what the owner changed in lists that the firmware makes anew |
+| `ListBackup`, `RestorePlan` | The file with the lists, and what restoring it would change |
 | `NameTypeList` | The `name;type#name;type` format without losses |
 | `BackgroundWork` | `appops` permission to work in the background |
 | `ListCenter` | Finds the lists that exist on the phone and saves changes one at a time |
@@ -207,6 +210,27 @@ so both are the starting point of the first save. This was read in the code of t
 not exist on Android 8, so the operation is chosen by the answer of `cmd appops get`. Android 8 also does not
 keep a record equal to the default mode, so a missing record after `allow` means it is allowed, and its `settings delete` does
 not accept `--user`.
+
+**DuraSpeed.** The code of the reference phone shows three ways. `dumpsys duraspeed config` prints `AppWhitelist` and
+`PlatformWhitelist`. `IDuraSpeedService.setAppWhitelist(List)` replaces the first one, after a check of the caller's uid that
+the shell may or may not pass. `dumpsys duraspeed addwhitelist` only adds. Transaction numbers differ between versions, so
+they are never guessed: `ServiceCall` loads `IDuraSpeedService$Stub` from the DuraSpeed APK of the same phone and calls the method
+by name. The new list contains everything that was in the old one. If the added apps do not appear, the command is
+used; the list is read after each step. The service keeps the list in memory, and the DuraSpeed app sends its own copy
+after boot and after every change on its screen. So `ListMemory` keeps the owner's changes, and `PhoneList.lost` is what has
+disappeared. The changes are written there before the phone is touched. `KillerWatch` reports a loss after a restart, unless
+the mechanism is off; only a button writes the list again.
+
+**App operations.** `AUTO_REVOKE_PERMISSIONS_IF_UNUSED` is set for the uid: `ignore` means the app is not paused, `allow` means it is. Without a
+mode, apps with a target SDK up to 29 are not paused, as in Android settings. Autostart of MIUI and HyperOS is operation 10008,
+and 10053 repeats it for their screen where it exists. Vendor operations have no names, so `PhoneModes` reads them through
+`AppOpsManager.checkOpNoThrow(int, int, String)` by reflection, which works from Android 10; on older versions, or if the method is closed,
+`cmd appops query-op` answers instead. On HyperOS, `MILLET_NO_RESTRICT_APP` in the
+`system` table holds names separated by commas. If the setting is missing, it is not created: nothing shows that the
+firmware would read it. These facts come from public descriptions, not from a phone.
+
+**File with lists.** JSON with the version in the `antikillerLists` field, a title and package names for each list. Names are checked on
+reading, since the file could come from anywhere. Restoring goes through the same save as the selection screen, one list at a time.
 
 **Autostart screens** in `lists.json` come from public lists and are not verified. A button appears only if the
 screen exists on the phone, is exported and needs no permission.

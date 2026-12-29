@@ -43,8 +43,9 @@ class ServiceOutline(private val apk: ApkArchive, private val maxLoadedBytes: Lo
             add("  ${method.name}(${method.parameterTypes.joinToString { short(it) }}): ${short(method.returnType)}")
             val references = method.implementation?.instructions?.toList().orEmpty().mapNotNull { (it as? ReferenceInstruction)?.reference }
             val strings = references.filterIsInstance<StringReference>().map { quote(it.string) }.distinct()
-            // Обращение к своим полям показывает, где лежит список и что его меняет.
-            val fields = references.filterIsInstance<FieldReference>().filter { it.definingClass == type.type }.map { it.name }
+            // Обращение к полям, своим и чужим, показывает, где лежит список и что его меняет.
+            val fields = references.filterIsInstance<FieldReference>().filterNot { GENERATED.containsMatchIn(it.definingClass) }
+                .map { if (it.definingClass == type.type) it.name else "${short(it.definingClass)}.${it.name}" }
             val calls = references.filterIsInstance<MethodReference>().filter { call -> NOISE.none(call.definingClass::startsWith) }
                 .map { "${short(it.definingClass)}.${it.name}" }
             if (strings.isNotEmpty()) add("    " + strings.joinToString(" "))
@@ -58,7 +59,11 @@ class ServiceOutline(private val apk: ApkArchive, private val maxLoadedBytes: Lo
 
     private fun short(type: String): String {
         val item = type.trimStart('[')
-        val name = PRIMITIVES[item] ?: full(item).substringAfterLast('.')
+        val name = PRIMITIVES[item] ?: full(item).let { full ->
+            val last = full.substringAfterLast('.')
+            // После сокращения имён в коде полно классов с именем «a»: без пакета их не различить.
+            if (last.length > MAX_CUT) last else full.split('.').takeLast(2).joinToString(".")
+        }
         return name + "[]".repeat(type.length - item.length)
     }
 
@@ -66,6 +71,7 @@ class ServiceOutline(private val apk: ApkArchive, private val maxLoadedBytes: Lo
         const val SYNTHETIC = 0x1000
         const val BRIDGE = 0x40
         const val MAX_TEXT = 200
+        const val MAX_CUT = 2
 
         /** Номера ресурсов и сведения о сборке ни о чём не говорят. */
         val GENERATED = Regex("""/(R(\$\w+)?|BuildConfig);$""")

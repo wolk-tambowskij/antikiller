@@ -293,6 +293,9 @@ class KillerCenter(
     /** Есть ли что проверять после загрузки телефона. */
     fun hasSomethingToCheck(): Boolean = memory.value.let { it.disabled.isNotEmpty() || it.switchedOff.isNotEmpty() || it.wasLimitReset }
 
+    /** Владелец выключил механизм этого приложения или отключил его целиком. */
+    fun isSwitchedOff(packageName: String): Boolean = memory.value.let { packageName in it.switchedOff || packageName in it.disabled }
+
     /** Сделанное до перезагрузки ждёт проверки. */
     fun isCheckAwaited(): Boolean = memory.value.awaitingReboot.values.any { it != bootCount() }
 

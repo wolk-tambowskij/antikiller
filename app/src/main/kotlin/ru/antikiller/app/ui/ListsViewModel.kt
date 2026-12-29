@@ -34,10 +34,16 @@ import ru.antikiller.app.lists.ListPage
 import ru.antikiller.app.lists.NameTypeSpec
 import ru.antikiller.app.lists.PhoneList
 import ru.antikiller.app.lists.VendorScreen
-import ru.antikiller.app.lists.XmlSpec
 
 /** Список на вкладке киллеров. */
-data class ListCard(val id: String, val packageName: String?, val title: String, val summary: String)
+data class ListCard(
+    val id: String,
+    val packageName: String?,
+    val title: String,
+    val summary: String,
+    /** Сколько отметок сбросила прошивка. */
+    val lost: Int,
+)
 
 /** Экран прошивки, где разрешают автозапуск. */
 data class ScreenButton(val screen: VendorScreen, val app: String)
@@ -67,6 +73,8 @@ data class OpenList(
     val removed: Map<String, String>,
     /** Что сказать перед записью. */
     val warnings: List<String>,
+    /** Отметки, которые сбросила прошивка: названия приложений. */
+    val lost: List<String>,
     /** Экран, где этот список меняют; `null`: такого нет или сейчас он не откроется. */
     val editor: ListEditor?,
 ) {
@@ -86,13 +94,17 @@ class ListsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     val isSaving = center.isSaving
     val outcome = center.outcome
+    val restored = center.restored
 
     val content: StateFlow<ListsContent> = combine(center.lists, configuration.filterNotNull()) { lists, configuration ->
         val context = app.createConfigurationContext(configuration)
         val texts = KillerTexts(context)
         ListsContent(
             cards = lists.orEmpty().map { list ->
-                ListCard(list.id, list.spec?.packageName, list.spec?.title?.let(texts::local) ?: context.getString(R.string.list_battery), summary(list, context::getString))
+                ListCard(
+                    list.id, list.spec?.packageName, list.spec?.title?.let(texts::local) ?: context.getString(R.string.list_battery),
+                    summary(list, context::getString), lost = if (list.isOff) 0 else list.lost.let { it.added.size + it.removed.size },
+                )
             },
             screens = screens.map { ScreenButton(it, texts.appName(it.packageName)) },
         )
@@ -112,7 +124,7 @@ class ListsViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             center.outcome.collect { outcome ->
                 // Записанное больше не изменение. Если записалось не всё, остальное остаётся на экране.
-                if (outcome is ListOutcome.Saved || outcome is ListOutcome.NoBackground) choice.value = choice.value.copy(changes = emptyMap())
+                if (outcome is ListOutcome.Saved || outcome is ListOutcome.NoBackground || outcome is ListOutcome.NotRemoved) choice.value = choice.value.copy(changes = emptyMap())
             }
         }
     }
@@ -150,15 +162,29 @@ class ListsViewModel(private val app: Application) : AndroidViewModel(app) {
         choice.value = choice.value.copy(changes = emptyMap())
     }
 
-    fun save(list: OpenList) = center.save(list.id, list.added.keys, list.removed.keys)
-    fun reset(list: OpenList) = center.reset(list.id)
+    fun save(list: OpenList) {
+        center.save(list.id, list.added.keys, list.removed.keys)
+    }
+
+    fun reset(list: OpenList) {
+        center.reset(list.id)
+    }
+
+    fun bringBack(list: OpenList) {
+        center.bringBack(list.id)
+    }
+
+    fun letGo(list: OpenList) = center.letGo(list.id)
     fun outcomeShown() = center.outcomeShown()
 
-    fun appName(packageName: String): String = apps.value.items[packageName]?.name ?: packageName
+    fun appName(packageName: String): String = apps.value.items[packageName]?.name ?: KillerTexts(app).appName(packageName)
+
+    fun listTitle(id: String): String = content.value.cards.find { it.id == id }?.title ?: id
 
     suspend fun icon(packageName: String, sizePx: Int): ImageBitmap? = directory.icon(packageName, sizePx)
 
     private fun summary(list: PhoneList, string: (Int, Int) -> String): String {
+        if (list.isOff) return string(R.string.list_summary_off, 0)
         val content = list.content ?: return string(R.string.list_unread, 0)
         return when {
             content.isUnreadable -> string(R.string.list_summary_unreadable, 0)
@@ -184,11 +210,12 @@ class ListsViewModel(private val app: Application) : AndroidViewModel(app) {
             title = spec?.title?.let(texts::local) ?: context.getString(R.string.list_battery),
             text = spec?.text?.let(texts::local) ?: context.getString(R.string.list_battery_text),
             notes = buildList {
-                if (list.content == null) add(context.getString(R.string.list_unread))
+                if (list.isOff) add(context.getString(R.string.list_off, texts.appName(spec!!.packageName)))
+                else if (list.content == null) add(context.getString(R.string.list_unread))
                 if (spec == null) center.base.batteryNotes.filter { texts.isInstalled(it.packageName) }.forEach { add(texts.local(it.text)) }
                 if (content.isUnreadable) add(context.getString(R.string.list_unreadable))
                 else if (content.isBuiltIn) add(context.getString(R.string.list_built_in))
-                if (list.isOwnerOff && (spec is NameTypeSpec || spec is XmlSpec)) add(context.getString(R.string.list_owner_off, texts.appName(spec.packageName)))
+                if (list.isOwnerOff && spec != null && spec !is DumpSpec) add(context.getString(R.string.list_owner_off, texts.appName(spec.packageName)))
             },
             isEditable = list.isEditable,
             canReset = spec is NameTypeSpec && content.isStored,
@@ -204,6 +231,7 @@ class ListsViewModel(private val app: Application) : AndroidViewModel(app) {
                 else if (content.isBuiltIn) add(context.getString(R.string.list_save_replaces))
                 if (content.broken.isNotEmpty()) add(context.getString(R.string.list_save_broken, content.broken.joinToString()))
             },
+            lost = if (list.isOff) emptyList() else list.lost.let { it.added + it.removed }.map(texts::appName).sortedBy { it.lowercase() },
             editor = if (spec is DumpSpec && spec.isEditedInApp && !list.isOwnerOff) editor(spec.packageName, texts) else null,
         )
     }

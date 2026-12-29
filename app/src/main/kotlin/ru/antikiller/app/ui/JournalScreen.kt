@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import ru.antikiller.adb.journal.JournalEntry
+import ru.antikiller.adb.connect.ConnectionState
 import ru.antikiller.app.R
 import ru.antikiller.app.graph
 import ru.antikiller.app.journal.JournalExport
@@ -90,23 +91,30 @@ private fun ReportCard() {
     val scope = rememberCoroutineScope()
     val title = stringResource(R.string.report_title)
     var isBuilding by remember { mutableStateOf(false) }
+    var asksOffline by rememberSaveable { mutableStateOf(false) }
+    val connection by context.graph.connection.manager.state.collectAsStateWithLifecycle()
+    val share: () -> Unit = {
+        isBuilding = true
+        scope.launch {
+            try {
+                TextShare.share(context, FirmwareReport.fileName(), title) { context.graph.report.build(context) }
+            } finally {
+                isBuilding = false
+            }
+        }
+    }
     Section(title, Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
         Text(stringResource(R.string.report_text), style = MaterialTheme.typography.bodyMedium)
         if (isBuilding) LinearProgressIndicator(Modifier.fillMaxWidth())
         Button(
-            onClick = {
-                isBuilding = true
-                scope.launch {
-                    try {
-                        TextShare.share(context, FirmwareReport.fileName(), title) { context.graph.report.build(context) }
-                    } finally {
-                        isBuilding = false
-                    }
-                }
-            },
+            onClick = { if (connection is ConnectionState.Connected) share() else asksOffline = true },
             enabled = !isBuilding,
         ) { Text(stringResource(if (isBuilding) R.string.report_building else R.string.report_share)) }
     }
+    if (asksOffline) ConfirmDialog(
+        stringResource(R.string.report_offline_title), stringResource(R.string.report_offline_text), stringResource(R.string.report_offline_confirm),
+        onConfirm = share, onDismiss = { asksOffline = false },
+    )
 }
 
 @Composable

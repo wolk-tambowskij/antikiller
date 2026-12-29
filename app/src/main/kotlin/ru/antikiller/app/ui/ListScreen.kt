@@ -66,7 +66,7 @@ import androidx.compose.material3.Tab as MaterialTab
 
 /** Списки исключений этого телефона: раздел на вкладке киллеров. */
 @Composable
-internal fun ListsSection(content: ListsContent, connected: Boolean, onOpen: (String) -> Unit) {
+internal fun ListsSection(content: ListsContent, connected: Boolean, isSaving: Boolean, onOpen: (String) -> Unit) {
     Section(stringResource(R.string.lists_title), Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).testTag("lists")) {
         Text(stringResource(R.string.lists_text))
         if (content.cards.isEmpty()) Small(stringResource(if (connected) R.string.killers_reading else R.string.lists_not_connected))
@@ -76,9 +76,13 @@ internal fun ListsSection(content: ListsContent, connected: Boolean, onOpen: (St
             ) {
                 Text(card.title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
                 Small(card.summary)
+                if (card.lost > 0) {
+                    Text(stringResource(R.string.list_lost_card, card.lost), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
             }
         }
         VendorScreens(content.screens)
+        if (content.cards.isNotEmpty()) BackupButtons(connected, isSaving)
     }
 }
 
@@ -129,6 +133,7 @@ internal fun ListScreen(list: OpenList, model: ListsViewModel, connected: Boolea
                         Text(list.text, style = MaterialTheme.typography.bodyMedium)
                         if (!connected) Text(stringResource(R.string.killers_connect_to_change), color = MaterialTheme.colorScheme.error)
                         list.notes.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+                        if (list.lost.isNotEmpty()) LostNote(list, canChange = connected && !isSaving, model)
                         list.editor?.let { editor ->
                             Button(onClick = { SettingsScreens.own(context, editor.screen) }) { Text(stringResource(R.string.switch_open, editor.app)) }
                         }
@@ -187,6 +192,16 @@ internal fun ListScreen(list: OpenList, model: ListsViewModel, connected: Boolea
         stringResource(R.string.list_leave_title), stringResource(R.string.list_leave_text), stringResource(R.string.list_leave),
         onConfirm = model::close, onDismiss = { asksToLeave = false },
     )
+}
+
+/** Прошивка составила список заново: вернуть сделанное или забыть о нём, решает владелец. */
+@Composable
+private fun LostNote(list: OpenList, canChange: Boolean, model: ListsViewModel) {
+    Text(stringResource(R.string.list_lost, list.lost.joinToString()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { model.bringBack(list) }, enabled = canChange) { Text(stringResource(R.string.list_bring_back)) }
+        TextButton(onClick = { model.letGo(list) }) { Text(stringResource(R.string.list_let_go)) }
+    }
 }
 
 private fun LazyListScope.group(key: String, rows: List<ListRow>, title: Int, text: Int?, row: @Composable (ListRow) -> Unit) {
@@ -258,26 +273,52 @@ private fun SaveDialog(list: OpenList, onConfirm: () -> Unit, onDismiss: () -> U
 /** Чем закончилась запись. Показывается и тогда, когда список уже закрыт. */
 @Composable
 internal fun SavedDialog(outcome: ListOutcome, appName: (String) -> String, onDismiss: () -> Unit) {
-    fun names(packages: Set<String>) = packages.joinToString { appName(it) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            val isDone = outcome is ListOutcome.Saved || outcome is ListOutcome.NoBackground
-            Text(stringResource(if (isDone) R.string.list_saved_title else R.string.list_not_saved_title))
+            val title = when (outcome) {
+                is ListOutcome.Saved, is ListOutcome.NoBackground -> R.string.list_saved_title
+                is ListOutcome.NotRemoved -> R.string.list_not_removed_title
+                else -> R.string.list_not_saved_title
+            }
+            Text(stringResource(title))
         },
+        text = { Text(outcomeText(outcome, appName), Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
+    )
+}
+
+/** Чем закончилось восстановление из файла: по каждому списку отдельно. */
+@Composable
+internal fun RestoredDialog(outcomes: List<ListOutcome>, model: ListsViewModel, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (outcomes.all { it is ListOutcome.Saved }) R.string.backup_restored_title else R.string.backup_partly_title)) },
         text = {
-            Text(
-                when (outcome) {
-                    is ListOutcome.Saved -> stringResource(if (outcome.isBuiltIn) R.string.list_saved_built_in else R.string.list_saved_text)
-                    is ListOutcome.NotSaved -> stringResource(R.string.list_not_saved_text, names(outcome.wrong))
-                    is ListOutcome.NoBackground -> stringResource(R.string.list_no_background, names(outcome.packages))
-                    is ListOutcome.NoConnection -> stringResource(R.string.list_no_connection)
-                    is ListOutcome.NoSpace -> stringResource(R.string.list_no_space)
-                },
-            )
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                outcomes.forEach { outcome ->
+                    Column {
+                        Text(model.listTitle(outcome.id), style = MaterialTheme.typography.titleSmall)
+                        Text(outcomeText(outcome, model::appName))
+                    }
+                }
+            }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) } },
     )
+}
+
+@Composable
+private fun outcomeText(outcome: ListOutcome, appName: (String) -> String): String {
+    fun names(packages: Set<String>) = packages.joinToString { appName(it) }
+    return when (outcome) {
+        is ListOutcome.Saved -> stringResource(if (outcome.isBuiltIn) R.string.list_saved_built_in else R.string.list_saved_text)
+        is ListOutcome.NotSaved -> stringResource(R.string.list_not_saved_text, names(outcome.wrong))
+        is ListOutcome.NotRemoved -> stringResource(R.string.list_not_removed, names(outcome.packages))
+        is ListOutcome.NoBackground -> stringResource(R.string.list_no_background, names(outcome.packages))
+        is ListOutcome.NoConnection -> stringResource(R.string.list_no_connection)
+        is ListOutcome.NoSpace -> stringResource(R.string.list_no_space)
+    }
 }
 
 private val AppGroup.titleRes

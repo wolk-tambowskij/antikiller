@@ -1,6 +1,22 @@
 {
   "lists": [
     {
+      "format": "app-op",
+      "id": "unused_apps",
+      "package": "android",
+      "title": { "ru": "Не останавливать при простое", "en": "Do not pause when unused" },
+      "text": {
+        "ru": "Если приложение долго не открывать, обычно около трёх месяцев, Android останавливает его, отбирает разрешения и убирает его уведомления. Отмеченных приложений это не касается. То же самое делает тумблер в сведениях о приложении: «Остановить работу приложения при простое», на некоторых версиях он называется иначе. На остановку приложений после гашения экрана этот список не влияет.",
+        "en": "If an app is not opened for a long time, usually about three months, Android stops it, takes its permissions away and turns off its notifications. This does not happen to the selected apps. The switch in the app info does the same: “Manage app if unused”, its name depends on the Android version. This list does not affect stopping apps after the screen turns off."
+      },
+      "operation": "AUTO_REVOKE_PERMISSIONS_IF_UNUSED",
+      "selected": "ignore",
+      "other": "allow",
+      "forUid": true,
+      "selectedUpTo": 29,
+      "minSdk": 30
+    },
+    {
       "format": "name-type",
       "id": "pri_morning_kill_white",
       "package": "com.pri.screenoff.killer",
@@ -35,11 +51,18 @@
       "package": "com.mediatek.duraspeed",
       "title": { "ru": "Исключения DuraSpeed", "en": "DuraSpeed exceptions" },
       "text": {
-        "ru": "Приложения, которые DuraSpeed не останавливает. Команда, которая меняла бы этот список, пока не найдена, поэтому здесь его можно только посмотреть, а отметить приложения нужно на экране DuraSpeed. Пока DuraSpeed выключен, список пуст и ни на что не влияет.",
-        "en": "Apps that DuraSpeed does not stop. No command that changes this list has been found yet, so here it can only be viewed, and apps are chosen on the DuraSpeed screen. While DuraSpeed is off, the list is empty and changes nothing."
+        "ru": "Отмеченные приложения DuraSpeed не останавливает. Отметки действуют сразу, но DuraSpeed держит их только в памяти: после перезагрузки или изменений на его собственном экране они пропадают. AntiKiller их помнит и предложит вернуть. На экране DuraSpeed отметок отсюда не видно. Запись этого списка на живом телефоне ещё не проверялась.",
+        "en": "DuraSpeed does not stop the selected apps. The selection takes effect at once, but DuraSpeed keeps it only in memory: it disappears after a reboot or after changes on the DuraSpeed screen. AntiKiller remembers it and offers to bring it back. The DuraSpeed screen does not show the selection made here. Writing this list has not been checked on a real phone yet."
       },
       "read": "dumpsys duraspeed config",
       "key": "AppWhitelist",
+      "write": {
+        "service": "duraspeed",
+        "interface": "com.mediatek.duraspeed.manager.IDuraSpeedService",
+        "method": "setAppWhitelist",
+        "add": "dumpsys duraspeed addwhitelist",
+        "system": "PlatformWhitelist"
+      },
       "editedInApp": true
     },
     {
@@ -53,6 +76,31 @@
       },
       "read": "dumpsys duraspeed config",
       "key": "PlatformWhitelist"
+    },
+    {
+      "format": "app-op",
+      "id": "miui_autostart",
+      "package": "com.miui.securitycenter",
+      "title": { "ru": "Автозапуск (Xiaomi)", "en": "Autostart (Xiaomi)" },
+      "text": {
+        "ru": "Отмеченным приложениям MIUI и HyperOS разрешают запускаться самим: после перезагрузки, ради уведомления или по просьбе другого приложения. Это тот же список, что на экране «Автозапуск», но сам экран может ещё какое-то время показывать прежние отметки. Запись этого списка на живом телефоне ещё не проверялась.",
+        "en": "MIUI and HyperOS allow the selected apps to start on their own: after a reboot, for a notification or when another app asks. It is the same list as on the Autostart screen, but that screen may show the old selection for a while. Writing this list has not been checked on a real phone yet."
+      },
+      "operation": "10008",
+      "mirror": "10053",
+      "selected": "allow",
+      "other": "ignore"
+    },
+    {
+      "format": "names",
+      "id": "hyperos_no_freeze",
+      "package": "com.miui.powerkeeper",
+      "title": { "ru": "Не замораживать в фоне (HyperOS)", "en": "Do not freeze in the background (HyperOS)" },
+      "text": {
+        "ru": "HyperOS замораживает приложения в фоне: они остаются в памяти, но ничего не делают. Отмеченных это не касается. Прошивка сама пополняет и сокращает этот список, когда меняются настройки батареи или обновляются приложения. Если твои отметки пропадут, AntiKiller предложит их вернуть. Запись этого списка на живом телефоне ещё не проверялась.",
+        "en": "HyperOS freezes apps in the background: they stay in memory but do nothing. This does not happen to the selected apps. The firmware itself adds and removes entries when battery settings change or apps are updated. If your selection disappears, AntiKiller offers to bring it back. Writing this list has not been checked on a real phone yet."
+      },
+      "setting": { "table": "system", "key": "MILLET_NO_RESTRICT_APP" }
     }
   ],
   "batteryNotes": [
