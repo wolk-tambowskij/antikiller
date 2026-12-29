@@ -31,14 +31,15 @@ class KillScan(
     /** @return `null`, если приложение само никого не останавливает */
     fun scan(): KillCode? {
         if (!mentionsKilling()) return null
-        val entries = ArrayList<Pair<DexClass, DexMethod>>()
+        // Только имена: сам класс держал бы в памяти весь свой dex.
+        val entries = ArrayList<Pair<String, String>>()
         dex.forEachDex { file ->
             for (definition in file.classes) {
                 budget.checkCancelled()
                 if (definition.methods.none { it.name in ENTRY_METHODS }) continue
                 val type = dex.find(definition.type) ?: continue
                 if (isLibrary(type.type) || isScreen(type.type)) continue
-                type.methods.values.filter { isEntry(type, it) }.forEach { entries += type to it }
+                type.methods.values.filter { isEntry(type, it) }.forEach { entries += type.type to it.signature }
             }
         }
         return entries.asSequence().takeWhile { !budget.isOver }.mapNotNull { (type, method) -> follow(type, method) }
@@ -55,7 +56,9 @@ class KillScan(
 
     private class Step(val method: DexMethod, val depth: Int)
 
-    private fun follow(start: DexClass, entry: DexMethod): KillCode? {
+    private fun follow(type: String, signature: String): KillCode? {
+        val start = dex.find(type) ?: return null
+        val entry = start.methods[signature] ?: return null
         val calls = LinkedHashSet<KillCall>()
         val triggers = LinkedHashSet<KillTrigger>()
         val seen = HashSet<String>()

@@ -27,7 +27,10 @@ import java.util.concurrent.CancellationException
 data class KillCodeReport(val packageName: String, val versionCode: Long, val code: KillCode? = null, val isUnreadable: Boolean = false)
 
 @Serializable
-data class SavedKillCode(val key: String = "", val reports: List<KillCodeReport> = emptyList(), val isComplete: Boolean = false)
+data class SavedKillCode(val key: String = "", val reports: List<KillCodeReport> = emptyList(), val isComplete: Boolean = false) {
+    /** Чей код прочитать не удалось: киллер может оказаться и среди них. */
+    val unreadable get() = reports.filter { it.isUnreadable }.map { it.packageName }
+}
 
 data class KillScanProgress(val done: Int, val total: Int, val packageName: String)
 
@@ -66,21 +69,25 @@ class KillCodeScanner(private val context: Context) {
         }
     }
 
-    private suspend fun read(app: PackageInfo, version: Long, shell: ShellExecutor?): KillCodeReport {
+    private suspend fun read(app: PackageInfo, version: Long, shell: ShellExecutor?): KillCodeReport = try {
+        KillCodeReport(app.packageName, version, code(app, shell))
+    } catch (_: IOException) {
+        KillCodeReport(app.packageName, version, isUnreadable = true)
+    } catch (_: VirtualMachineError) {
+        // Приложение не поместилось в память. Остальные от этого не зависят.
+        KillCodeReport(app.packageName, version, isUnreadable = true)
+    }
+
+    private suspend fun code(app: PackageInfo, shell: ShellExecutor?): KillCode? {
         val info = app.applicationInfo!!
         val files = listOf(File(info.sourceDir)) + info.splitSourceDirs.orEmpty().map(::File)
         val coroutine = currentCoroutineContext()
-        val code = try {
+        return try {
             scan(files) { !coroutine.isActive }
-        } catch (_: IOException) {
-            try {
-                if (shell == null) return KillCodeReport(app.packageName, version, isUnreadable = true)
-                copies.use(files, shell) { copy -> scan(copy) { !coroutine.isActive } }
-            } catch (_: IOException) {
-                return KillCodeReport(app.packageName, version, isUnreadable = true)
-            }
+        } catch (e: IOException) {
+            if (shell == null) throw e
+            copies.use(files, shell) { copy -> scan(copy) { !coroutine.isActive } }
         }
-        return KillCodeReport(app.packageName, version, code)
     }
 
     /** @throws IOException если файл не читается или испорчен */

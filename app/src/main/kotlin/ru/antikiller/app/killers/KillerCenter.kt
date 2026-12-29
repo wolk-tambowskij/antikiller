@@ -186,6 +186,8 @@ class KillerCenter(
                 working(KillerWork.Scanning(KillScanProgress(0, 0, ""))) {
                     scanner.scan(shell()) { mutableWork.value = KillerWork.Scanning(it) }
                 }
+                // Найденное показываем сразу: телефон после долгого поиска может и не ответить.
+                publish(describe())
             }
             refresh().await()
         }

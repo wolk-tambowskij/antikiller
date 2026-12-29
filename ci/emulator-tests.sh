@@ -9,10 +9,18 @@ package=ru.antikiller.app
 mkdir -p "$reports"
 
 collect() {
+    local status=$?
     adb logcat -d > "$reports/logcat.txt" 2>/dev/null || true
     adb exec-out screencap -p > "$reports/last-screen.png" 2>/dev/null || true
     # Выпускной APK отладку не разрешает, поэтому run-as не подходит, а su есть в образах эмулятора.
     adb exec-out su 0 cat "/data/data/$package/files/journal.jsonl" > "$reports/journal.jsonl" 2>/dev/null || true
+    # Главное сразу в журнал сборки, чтобы за ним не нужно было скачивать отчёт.
+    if [ "$status" -ne 0 ]; then
+        echo "::group::Последнее, что делало приложение"
+        grep -E 'AndroidRuntime|OutOfMemoryError|ANR in|TestRunner' "$reports/logcat.txt" | tail -n 40 | cut -c1-300 || true
+        tail -n 20 "$reports/journal.jsonl" | cut -c1-300 || true
+        echo "::endgroup::"
+    fi
 }
 trap collect EXIT
 

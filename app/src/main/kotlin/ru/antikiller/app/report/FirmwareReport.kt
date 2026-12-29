@@ -85,7 +85,8 @@ class FirmwareReport(private val app: Context, private val graph: AppGraph, priv
     private fun killers(words: Context, status: KillerStatus?): List<String> {
         if (status == null) return emptyList()
         val limit = status.limit?.let { "limit: current ${it.current}, override ${it.override}" }
-        val notes = listOfNotNull(words.getString(R.string.report_not_scanned).takeIf { !status.code.isComplete }, limit)
+        val notes = listOfNotNull(words.getString(R.string.report_not_scanned).takeIf { !status.code.isComplete }, limit) +
+            status.code.unreadable.map { "$it  code not read" }
         return notes + status.report.entries.map { killer(it, status) } + status.properties.map { (name, value) -> "$name=$value" }
     }
 

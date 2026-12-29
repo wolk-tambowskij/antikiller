@@ -172,6 +172,8 @@ private fun StatusCard(content: KillersContent, work: KillerWork?, connected: Bo
                 else -> stringResource(R.string.killers_found, content.known.size, content.suspicions.size)
             },
         )
+        val unreadable = status.code.unreadable
+        if (unreadable.isNotEmpty()) Small(stringResource(R.string.killers_unreadable, unreadable.joinToString()))
         if (status.isFirmwareNew) Text(stringResource(R.string.watch_firmware), color = MaterialTheme.colorScheme.primary)
         status.readMillis?.let { Small(stringResource(R.string.killers_read, DateUtils.formatSameDayTime(it, System.currentTimeMillis(), DateFormat.MEDIUM, DateFormat.SHORT).toString())) }
         content.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }

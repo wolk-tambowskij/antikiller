@@ -222,6 +222,7 @@
     <string name="killers_intro">AntiKiller finds system apps that stop other apps without your involvement: by a list of known killers, by their code, and by the Android exit log. The search only reads and changes nothing.</string>
     <string name="killers_scan">Find killers</string>
     <string name="killers_none">No killers found.</string>
+    <string name="killers_unreadable">The code of these apps could not be read: %1$s</string>
     <string name="killers_found">Known killers: %1$d. Suspicions: %2$d.</string>
     <string name="killers_read">Phone state read: %1$s</string>
     <string name="killers_reading">Reading the exit log and app states…</string>

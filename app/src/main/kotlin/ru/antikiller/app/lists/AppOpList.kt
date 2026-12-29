@@ -28,7 +28,7 @@ class AppOpList(private val shell: ShellExecutor, private val user: Int, private
     override suspend fun read(): ListContent? =
         modes.read(spec.operation)?.filterValues(::isSelected)?.let { ListContent(it.keys) } ?: if (spec.isForUid) null else ask()
 
-    /** До Android 10 спрашивать о чужих приложениях разрешено только shell. Режимы, заданные всему uid, эта команда не показывает. */
+    /** До Android 11 спрашивать о чужих приложениях разрешено только shell. Режимы, заданные всему uid, эта команда не показывает. */
     private suspend fun ask(): ListContent? {
         val result = shell.run(ShellCommand.read("cmd appops query-op --user $user ${spec.operation} ${spec.selected}"))
         if (result.exitCode != 0 || "Error" in result.allOutput) return null

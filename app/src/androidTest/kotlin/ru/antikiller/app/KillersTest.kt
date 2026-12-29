@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -29,6 +30,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.antikiller.adb.connect.MethodKind
 import ru.antikiller.adb.shell.ShellCommand
+import ru.antikiller.adb.shell.ShellException
+import ru.antikiller.adb.shell.ShellExecutor
 import ru.antikiller.adb.shell.shellQuote
 import ru.antikiller.adb.system.KillKind
 import ru.antikiller.adb.system.KillReader
@@ -36,13 +39,16 @@ import ru.antikiller.adb.system.ProcessLimit
 import ru.antikiller.adb.system.ProcessLimitControl
 import ru.antikiller.app.killers.DisableConsent
 import ru.antikiller.app.killers.DisableWay
+import ru.antikiller.app.killers.KillerCenter
 import ru.antikiller.app.killers.KillerOutcome
+import ru.antikiller.app.killers.KillerWork
 import ru.antikiller.app.killers.PackageState
 import ru.antikiller.app.killers.PhoneApps
 import ru.antikiller.app.killers.SetProcessLimit
 import ru.antikiller.app.shell.ProcessLimitReset
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
@@ -237,13 +243,43 @@ class KillersTest {
             open()
             val button = app.getString(if (killers.status.value?.code?.isComplete == true) R.string.codes_rescan else R.string.killers_scan)
             waitFor(button)
-            screen.onNodeWithText(button).performScrollTo().performClick()
-            runBlocking { withTimeout(4.minutes) { killers.status.filterNotNull().first { it.code.isComplete && it.readMillis != null } } }
+            startSearch(button)
+            waitForSearch(killers)
             waitFor(app.getString(R.string.codes_rescan))
             screen.onNodeWithTag("killers").performScrollToNode(hasTestTag("killers-end"))
         }
         // Заводской образ Android без фирменных киллеров: ложных находок по коду быть не должно.
         assertEquals(emptyList(), killers.status.value!!.code.reports.filter { it.code != null }.map { it.packageName })
+    }
+
+    /** Связь пропала, пока приложение искало: найденное в коде всё равно должно появиться на экране. */
+    @Test
+    fun searchResultIsShownWithoutTheConnection() {
+        val offline = KillerCenter(app, app.graph.scope) {
+            object : ShellExecutor {
+                override suspend fun run(command: ShellCommand) = throw ShellException.ConnectionLost(null)
+                override suspend fun stream(command: ShellCommand, onLine: (String) -> Unit) = run(command)
+            }
+        }
+        // Как в приложении: на экране уже что-то есть.
+        runBlocking { offline.load() }
+        offline.scan()
+        waitForSearch(offline)
+    }
+
+    /** Пока приложение читает телефон, кнопки нет, и нажатие в тот миг, когда она исчезает, теряется. */
+    private fun startSearch(button: String) = screen.waitUntil(60_000) {
+        try {
+            screen.onNodeWithText(button).performScrollTo().performClick()
+        } catch (_: AssertionError) {
+            // Кнопка исчезла: либо поиск уже начался, либо телефон ещё читается.
+        }
+        killers.work.value is KillerWork.Scanning || killers.status.value?.code?.isComplete == true
+    }
+
+    private fun waitForSearch(center: KillerCenter) = runBlocking {
+        val status = withTimeoutOrNull(4.minutes) { center.status.filterNotNull().first { it.code.isComplete } }
+        assertNotNull(status, "поиск не закончился: ${center.work.value}, подключение ${manager.state.value}")
     }
 
     private val notifications get() = app.getSystemService(NotificationManager::class.java)

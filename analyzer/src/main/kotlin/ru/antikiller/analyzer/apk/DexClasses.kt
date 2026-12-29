@@ -5,6 +5,7 @@ import com.android.tools.smali.dexlib2.dexbacked.DexBackedClassDef
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedDexFile
 import com.android.tools.smali.dexlib2.dexbacked.DexBackedMethod
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import java.lang.ref.WeakReference
 
 /**
  * Классы приложения. У сервисов Google десятки dex по 8–12 МБ: держать их в памяти телефона целиком
@@ -19,6 +20,9 @@ internal class DexClasses(private val apk: ApkArchive, private val maxLoadedByte
 
     private val locations = apk.dexFiles()
     private val loaded = object : LinkedHashMap<Int, Loaded>(16, 0.75f, true) {}
+
+    /** Вытесненное, но, возможно, ещё кому-то нужное: второй копии того же dex в памяти быть не должно. */
+    private val evicted = HashMap<Int, WeakReference<DexBackedDexFile>>()
     private val hashes = arrayOfNulls<IntArray>(locations.size)
     private val classes = HashMap<String, DexClass?>()
     private val lineages = HashMap<String, List<String>>()
@@ -61,19 +65,31 @@ internal class DexClasses(private val apk: ApkArchive, private val maxLoadedByte
 
     private fun load(index: Int): Loaded = loaded[index] ?: run {
         val location = locations[index]
-        val iterator = loaded.values.iterator()
-        var total = loaded.values.sumOf { it.size } + location.size
+        makeRoom(location.size)
+        val file = evicted.remove(index)?.get() ?: read(location)
+        Loaded(file, location.size).also { loaded[index] = it }
+    }
+
+    private fun makeRoom(size: Long) {
+        val iterator = loaded.entries.iterator()
+        var total = loaded.values.sumOf { it.size } + size
         while (total > maxLoadedBytes && iterator.hasNext()) {
-            total -= iterator.next().size
+            val (index, old) = iterator.next()
+            total -= old.size
             iterator.remove()
+            evicted[index] = WeakReference(old.file)
+            // Запомненный класс держит в памяти весь свой dex.
+            classes.values.removeAll { it?.dexIndex == index }
         }
+    }
+
+    private fun read(location: DexLocation): DexBackedDexFile {
         val bytes = apk.read(location)
-        val file = try {
+        return try {
             DexBackedDexFile(Opcodes.getDefault(), bytes)
         } catch (e: RuntimeException) {
             throw ApkFormatException("${location.name}: ${e.message}")
         }
-        Loaded(file, location.size).also { loaded[index] = it }
     }
 
     /** Метод с учётом наследования внутри приложения. Для интерфейсов ищется реализация по умолчанию. */

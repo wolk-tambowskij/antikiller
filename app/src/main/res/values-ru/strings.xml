@@ -220,6 +220,7 @@
     <string name="killers_intro">AntiKiller найдёт системные приложения, которые останавливают другие без твоего участия: по базе известных киллеров, по их коду и по журналу завершений Android. Поиск только читает и ничего не меняет.</string>
     <string name="killers_scan">Найти киллеров</string>
     <string name="killers_none">Киллеров не найдено.</string>
+    <string name="killers_unreadable">Код этих приложений прочитать не удалось: %1$s</string>
     <string name="killers_found">Известных киллеров: %1$d. Подозрений: %2$d.</string>
     <string name="killers_read">Состояние телефона прочитано: %1$s</string>
     <string name="killers_reading">Читаю журнал завершений и состояние приложений…</string>

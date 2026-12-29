@@ -97,6 +97,10 @@ without any program, such as resource overlays, hold no codes and are skipped.
 Receivers of Google apps are empty shells: the shared `onReceive` finds the real handler through dependency
 injection. `WrappedReceivers` finds that handler by its type and calls it directly.
 
+Google Play services hold more than a hundred megabytes of code, more than fits in the memory of an app. `DexClasses` loads
+the `dex` files one by one and unloads the oldest. Nothing may keep a class of an unloaded file for long, because
+one class keeps its whole file in memory.
+
 One app may take at most two minutes. When the time is up, the codes found so far are kept, their risk is at
 least “not verified”, and the app is listed as not fully analysed. Cancelling stops the work at once.
 
@@ -225,7 +229,7 @@ the mechanism is off; only a button writes the list again.
 **App operations.** `AUTO_REVOKE_PERMISSIONS_IF_UNUSED` is set for the uid: `ignore` means the app is not paused, `allow` means it is. Without a
 mode, apps with a target SDK up to 29 are not paused, as in Android settings. Autostart of MIUI and HyperOS is operation 10008,
 and 10053 repeats it for their screen where it exists. Vendor operations have no names, so `PhoneModes` reads them through
-`AppOpsManager.checkOpNoThrow(int, int, String)` by reflection, which works from Android 10; on older versions, or if the method is closed,
+`AppOpsManager.checkOpNoThrow(int, int, String)` by reflection, which works from Android 11; on older versions, or if the method is closed,
 `cmd appops query-op` answers instead. On HyperOS, `MILLET_NO_RESTRICT_APP` in the
 `system` table holds names separated by commas. If the setting is missing, it is not created: nothing shows that the
 firmware would read it. These facts come from public descriptions, not from a phone.

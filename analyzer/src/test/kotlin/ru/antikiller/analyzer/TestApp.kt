@@ -37,6 +37,7 @@ class TestApp(private val packageName: String = "com.example") {
     private val components = ArrayList<Component>()
     private val classes = ArrayList<String>()
     private val files = LinkedHashMap<String, ByteArray>()
+    private val moreCode = ArrayList<TestApp>()
     private val arrays = HashMap<Int, List<String>>()
     private var hasCode = true
     private var isOverlay = false
@@ -54,6 +55,9 @@ class TestApp(private val packageName: String = "com.example") {
     fun file(path: String, text: String) = apply { files[path] = text.toByteArray() }
 
     fun array(id: Int, vararg items: String) = apply { arrays[id] = items.toList() }
+
+    /** Классы [other] попадут в отдельный dex, как у больших приложений. */
+    fun code(other: TestApp) = apply { moreCode += other }
 
     fun withoutCode() = apply { hasCode = false }
 
@@ -116,6 +120,7 @@ class TestApp(private val packageName: String = "com.example") {
         }
         entry("AndroidManifest.xml", manifest())
         if (classes.isNotEmpty()) entry("classes.dex", dex())
+        moreCode.forEachIndexed { index, other -> entry("classes${index + 2}.dex", other.dex()) }
         files.forEach { (name, bytes) -> entry(name, bytes) }
     }
 

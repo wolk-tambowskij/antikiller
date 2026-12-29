@@ -127,7 +127,7 @@ class ListsTest {
         }
     }
 
-    /** Операции прошивок имён не имеют: они читаются закрытым методом, а до Android 10 командой. */
+    /** Операции прошивок имён не имеют: они читаются закрытым методом, а до Android 11 командой. */
     @Test
     fun operationIsReadAndChangedByItsNumber() {
         val modes = PhoneModes(app)
@@ -141,7 +141,7 @@ class ListsTest {
         } finally {
             testShell("cmd appops reset $name")
         }
-        assertEquals(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q, modes.read(RUN_IN_BACKGROUND) != null)
+        assertEquals(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R, modes.read(RUN_IN_BACKGROUND) != null)
         assertNull(modes.read("10008"), "вне Xiaomi такой операции нет")
     }
 
@@ -156,13 +156,13 @@ class ListsTest {
             withTimeout(1.minutes) { model.step.filterNotNull().first() }
         }
         testShell("dumpsys deviceidle whitelist +$name")
-        runBlocking { lists.refresh().await() }
+        reread()
         assertTrue(model.hasMarks())
         assertTrue(step { model.write(Uri.fromFile(file), app.resources.configuration) } is BackupStep.Written)
         assertTrue("\"$name\"" in file.readText())
 
         testShell("dumpsys deviceidle whitelist -$name")
-        runBlocking { lists.refresh().await() }
+        reread()
         val preview = step { model.read(Uri.fromFile(file), app.resources.configuration) } as BackupStep.Preview
         assertEquals(setOf(name), preview.plan.edits(isExact = false).getValue(PhoneList.BATTERY).added)
         model.restore(preview, isExact = false)
@@ -191,7 +191,7 @@ class ListsTest {
     @Test
     fun reportHasNoAppsOfTheOwner() {
         val report = runBlocking {
-            app.graph.lists.refresh().await()
+            reread()
             app.graph.report.build(app)
         }
         assertTrue(Build.FINGERPRINT in report)
@@ -202,10 +202,16 @@ class ListsTest {
         assertEquals(emptyList(), own.filter { Regex("""(?<![\w.])${Regex.escape(it)}(?!\w)""").containsMatchIn(report) })
     }
 
+    /**
+     * После подключения приложение само читает списки. Чтение, которое началось до изменений теста, о них не
+     * знает, поэтому нужно следующее за ним.
+     */
+    private fun reread() = runBlocking { repeat(2) { assertTrue(app.graph.lists.refresh().await(), "нет подключения") } }
+
     private fun vendorList() = testShell("settings get system $VENDOR").trim()
 
     private fun open(list: String, block: () -> Unit) {
-        runBlocking { app.graph.lists.refresh().await() }
+        reread()
         ActivityScenario.launch(MainActivity::class.java).use {
             screen.onNodeWithText(app.getString(R.string.tab_killers)).performClick()
             screen.waitUntil(60_000) { screen.onAllNodes(hasTestTag("killers")).fetchSemanticsNodes().isNotEmpty() }
